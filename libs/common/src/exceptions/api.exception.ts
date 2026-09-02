@@ -3,7 +3,7 @@ import type { ErrorCode } from '@app/api-contract/error-codes';
 
 export class ApiException extends HttpException {
   constructor(
-    public readonly code: ErrorCode | string,
+    public readonly code: ErrorCode,
     message: string,
     status: number,
     public readonly details: unknown[] = [],

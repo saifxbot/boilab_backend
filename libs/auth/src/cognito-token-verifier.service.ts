@@ -46,7 +46,7 @@ export class CognitoTokenVerifierService {
         sub: payload.sub,
         groups,
         tokenUse: 'access',
-        claims: payload as Record<string, unknown>,
+        claims: payload,
       };
     } catch {
       throw new UnauthorizedException(
