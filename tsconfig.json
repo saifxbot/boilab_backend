@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "target": "ES2022",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "baseUrl": "./",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noImplicitAny": true,
+    "strictNullChecks": true,
+    "forceConsistentCasingInFileNames": true,
+    "paths": {
+      "@app/common/*": ["libs/common/src/*"],
+      "@app/config/*": ["libs/config/src/*"],
+      "@app/auth/*": ["libs/auth/src/*"],
+      "@app/audit/*": ["libs/audit/src/*"],
+      "@app/access-policy/*": ["libs/access-policy/src/*"],
+      "@app/cache/*": ["libs/cache/src/*"],
+      "@app/database/*": ["libs/database/src/*"],
+      "@app/redis/*": ["libs/redis/src/*"],
+      "@app/storage/*": ["libs/storage/src/*"],
+      "@app/queue/*": ["libs/queue/src/*"],
+      "@app/rate-limit/*": ["libs/rate-limit/src/*"],
+      "@app/observability/*": ["libs/observability/src/*"],
+      "@app/idempotency/*": ["libs/idempotency/src/*"],
+      "@app/concurrency/*": ["libs/concurrency/src/*"],
+      "@app/domain-events/*": ["libs/domain-events/src/*"],
+      "@app/notifications/*": ["libs/notifications/src/*"],
+      "@app/epub/*": ["libs/epub/src/*"],
+      "@app/api-contract/*": ["libs/api-contract/src/*"]
+    }
+  }
+}
