@@ -18,6 +18,7 @@
     "noImplicitAny": true,
     "strictNullChecks": true,
     "forceConsistentCasingInFileNames": true,
+    "types": ["node", "jest"],
     "paths": {
       "@app/common/*": ["libs/common/src/*"],
       "@app/config/*": ["libs/config/src/*"],
