@@ -2738,3 +2738,846 @@ END
 $$;
 
 COMMIT;
+
+-- ============================================================
+-- SEARCH HARDENING: PostgreSQL FTS + pg_trgm
+-- Blueprint v1.1 / API v1.2
+--
+-- search_text_normalized is application-maintained.
+-- search_vector is database-maintained from normalized text.
+-- ============================================================
+
+BEGIN;
+
+-- ------------------------------------------------------------
+-- Maintain tsvector columns
+-- ------------------------------------------------------------
+
+CREATE TRIGGER authors_search_vector_sync
+BEFORE INSERT OR UPDATE
+ON app_database.authors
+FOR EACH ROW
+EXECUTE FUNCTION pg_catalog.tsvector_update_trigger(
+    search_vector,
+    'pg_catalog.simple',
+    search_text_normalized
+);
+
+CREATE TRIGGER translators_search_vector_sync
+BEFORE INSERT OR UPDATE
+ON app_database.translators
+FOR EACH ROW
+EXECUTE FUNCTION pg_catalog.tsvector_update_trigger(
+    search_vector,
+    'pg_catalog.simple',
+    search_text_normalized
+);
+
+CREATE TRIGGER books_search_vector_sync
+BEFORE INSERT OR UPDATE
+ON app_database.books
+FOR EACH ROW
+EXECUTE FUNCTION pg_catalog.tsvector_update_trigger(
+    search_vector,
+    'pg_catalog.simple',
+    search_text_normalized
+);
+
+-- ------------------------------------------------------------
+-- Backfill vectors if this SQL is replayed with existing rows
+-- ------------------------------------------------------------
+
+UPDATE app_database.authors
+SET search_vector =
+    to_tsvector('pg_catalog.simple', COALESCE(search_text_normalized, ''));
+
+UPDATE app_database.translators
+SET search_vector =
+    to_tsvector('pg_catalog.simple', COALESCE(search_text_normalized, ''));
+
+UPDATE app_database.books
+SET search_vector =
+    to_tsvector('pg_catalog.simple', COALESCE(search_text_normalized, ''));
+
+-- ------------------------------------------------------------
+-- Full-text-search GIN indexes
+-- ------------------------------------------------------------
+
+CREATE INDEX authors_search_vector_gin_idx
+    ON app_database.authors
+    USING GIN (search_vector);
+
+CREATE INDEX translators_search_vector_gin_idx
+    ON app_database.translators
+    USING GIN (search_vector);
+
+CREATE INDEX books_search_vector_gin_idx
+    ON app_database.books
+    USING GIN (search_vector);
+
+-- ------------------------------------------------------------
+-- pg_trgm indexes
+--
+-- pg_trgm is intentionally installed in app_database, therefore
+-- its operator class is explicitly schema-qualified here.
+-- ------------------------------------------------------------
+
+CREATE INDEX authors_search_text_normalized_trgm_idx
+    ON app_database.authors
+    USING GIN (
+        search_text_normalized app_database.gin_trgm_ops
+    );
+
+CREATE INDEX translators_search_text_normalized_trgm_idx
+    ON app_database.translators
+    USING GIN (
+        search_text_normalized app_database.gin_trgm_ops
+    );
+
+CREATE INDEX books_search_text_normalized_trgm_idx
+    ON app_database.books
+    USING GIN (
+        search_text_normalized app_database.gin_trgm_ops
+    );
+
+CREATE INDEX books_title_normalized_trgm_idx
+    ON app_database.books
+    USING GIN (
+        title_normalized app_database.gin_trgm_ops
+    );
+
+COMMIT;
+
+
+-- Boilab CHECK constraints patch
+-- Authority: Database Schema Blueprint API v1.2 v1.1
+-- 143 database CHECK constraints aligned with Blueprint v1.1, including multi-column integrity checks
+
+BEGIN;
+
+ALTER TABLE app_database.app_config
+    ADD CONSTRAINT app_config_platform_scope_check
+    CHECK ("platform_scope" IN ('ALL', 'ANDROID', 'IOS', 'WEB', 'WINDOWS'));
+
+ALTER TABLE app_database.app_config
+    ADD CONSTRAINT app_config_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.feature_flags
+    ADD CONSTRAINT feature_flags_rollout_percentage_check
+    CHECK ("rollout_percentage" >= 0 AND "rollout_percentage" <= 100);
+
+ALTER TABLE app_database.feature_flags
+    ADD CONSTRAINT feature_flags_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.languages
+    ADD CONSTRAINT languages_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.legal_documents
+    ADD CONSTRAINT legal_documents_document_type_check
+    CHECK ("document_type" IN ('TERMS', 'PRIVACY'));
+
+ALTER TABLE app_database.legal_documents
+    ADD CONSTRAINT legal_documents_status_check
+    CHECK ("status" IN ('DRAFT', 'PUBLISHED', 'ARCHIVED'));
+
+ALTER TABLE app_database.legal_documents
+    ADD CONSTRAINT legal_documents_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.user_legal_consents
+    ADD CONSTRAINT user_legal_consents_source_check
+    CHECK ("source" IN ('APP', 'WEB', 'ADMIN_IMPORT'));
+
+ALTER TABLE app_database.users
+    ADD CONSTRAINT users_deleted_status_check
+    CHECK (("status" = 'DELETED') = ("deleted_at" IS NOT NULL));
+
+ALTER TABLE app_database.users
+    ADD CONSTRAINT users_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.devices
+    ADD CONSTRAINT devices_push_status_check
+    CHECK ("push_status" IN ('ACTIVE', 'INVALID', 'UNREGISTERED'));
+
+ALTER TABLE app_database.devices
+    ADD CONSTRAINT devices_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.account_deletion_requests
+    ADD CONSTRAINT account_deletion_requests_status_check
+    CHECK ("status" IN ('REQUESTED', 'SCHEDULED', 'PROCESSING', 'COMPLETED', 'CANCELLED', 'FAILED'));
+
+ALTER TABLE app_database.data_export_requests
+    ADD CONSTRAINT data_export_requests_status_check
+    CHECK ("status" IN ('QUEUED', 'PROCESSING', 'READY', 'EXPIRED', 'FAILED', 'CANCELLED'));
+
+ALTER TABLE app_database.data_export_requests
+    ADD CONSTRAINT data_export_requests_size_bytes_check
+    CHECK ("size_bytes" >= 0);
+
+ALTER TABLE app_database.user_genre_preferences
+    ADD CONSTRAINT user_genre_preferences_preference_rank_check
+    CHECK ("preference_rank" > 0);
+
+ALTER TABLE app_database.user_theme_preferences
+    ADD CONSTRAINT user_theme_preferences_preference_rank_check
+    CHECK ("preference_rank" > 0);
+
+ALTER TABLE app_database.user_mood_preferences
+    ADD CONSTRAINT user_mood_preferences_preference_rank_check
+    CHECK ("preference_rank" > 0);
+
+ALTER TABLE app_database.user_reader_settings
+    ADD CONSTRAINT user_reader_settings_margin_horizontal_check
+    CHECK ("margin_horizontal" >= 0);
+
+ALTER TABLE app_database.user_reader_settings
+    ADD CONSTRAINT user_reader_settings_margin_vertical_check
+    CHECK ("margin_vertical" >= 0);
+
+ALTER TABLE app_database.user_reader_settings
+    ADD CONSTRAINT user_reader_settings_theme_check
+    CHECK ("theme" IN ('SYSTEM', 'LIGHT', 'DARK', 'SEPIA'));
+
+ALTER TABLE app_database.user_reader_settings
+    ADD CONSTRAINT user_reader_settings_paging_mode_check
+    CHECK ("paging_mode" IN ('PAGED', 'SCROLL'));
+
+ALTER TABLE app_database.user_reader_settings
+    ADD CONSTRAINT user_reader_settings_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.publishers
+    ADD CONSTRAINT publishers_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.authors
+    ADD CONSTRAINT authors_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.translators
+    ADD CONSTRAINT translators_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.genres
+    ADD CONSTRAINT genres_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.themes
+    ADD CONSTRAINT themes_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.moods
+    ADD CONSTRAINT moods_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.series
+    ADD CONSTRAINT series_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.books
+    ADD CONSTRAINT books_status_check
+    CHECK ("status" IN ('DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED', 'PUBLISHED', 'UNPUBLISHED', 'ARCHIVED'));
+
+ALTER TABLE app_database.books
+    ADD CONSTRAINT books_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.book_versions
+    ADD CONSTRAINT book_versions_status_check
+    CHECK ("status" IN ('DRAFT', 'VALIDATING', 'VALID', 'INVALID', 'ACTIVE', 'RETIRED'));
+
+ALTER TABLE app_database.book_versions
+    ADD CONSTRAINT book_versions_format_check
+    CHECK ("format" IN ('EPUB3'));
+
+ALTER TABLE app_database.book_versions
+    ADD CONSTRAINT book_versions_validation_state_check
+    CHECK ("validation_state" IN ('PENDING', 'RUNNING', 'PASS', 'WARN', 'FAIL'));
+
+ALTER TABLE app_database.book_files
+    ADD CONSTRAINT book_files_role_check
+    CHECK ("role" IN ('EPUB', 'COVER', 'SUPPLEMENT', 'PREVIEW'));
+
+ALTER TABLE app_database.book_files
+    ADD CONSTRAINT book_files_status_check
+    CHECK ("status" IN ('ACTIVE', 'RETIRED', 'QUARANTINED'));
+
+ALTER TABLE app_database.book_files
+    ADD CONSTRAINT book_files_size_bytes_check
+    CHECK ("size_bytes" >= 0);
+
+ALTER TABLE app_database.book_toc
+    ADD CONSTRAINT book_toc_depth_check
+    CHECK ("depth" >= 0);
+
+ALTER TABLE app_database.book_toc
+    ADD CONSTRAINT book_toc_progression_start_check
+    CHECK ("progression_start" >= 0 AND "progression_start" <= 1);
+
+ALTER TABLE app_database.book_toc
+    ADD CONSTRAINT book_toc_progression_end_check
+    CHECK ("progression_end" >= 0 AND "progression_end" <= 1);
+
+ALTER TABLE app_database.book_authors
+    ADD CONSTRAINT book_authors_role_check
+    CHECK ("role" IN ('AUTHOR', 'CO_AUTHOR'));
+
+ALTER TABLE app_database.collections
+    ADD CONSTRAINT collections_status_check
+    CHECK ("status" IN ('DRAFT', 'PUBLISHED', 'ARCHIVED'));
+
+ALTER TABLE app_database.collections
+    ADD CONSTRAINT collections_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.home_sections
+    ADD CONSTRAINT home_sections_type_check
+    CHECK ("type" IN ('FEATURED', 'EDITORS_PICK', 'COLLECTION', 'CUSTOM'));
+
+ALTER TABLE app_database.home_sections
+    ADD CONSTRAINT home_sections_status_check
+    CHECK ("status" IN ('ACTIVE', 'INACTIVE', 'ARCHIVED'));
+
+ALTER TABLE app_database.home_sections
+    ADD CONSTRAINT home_sections_visibility_check
+    CHECK ("visibility" IN ('PUBLIC', 'AUTHENTICATED'));
+
+ALTER TABLE app_database.home_sections
+    ADD CONSTRAINT home_sections_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.preview_settings
+    ADD CONSTRAINT preview_settings_mode_check
+    CHECK ("mode" IN ('CHAPTERS', 'RANGE', 'PERCENTAGE', 'SAMPLE_FILE'));
+
+ALTER TABLE app_database.preview_settings
+    ADD CONSTRAINT preview_settings_percentage_check
+    CHECK ("percentage" >= 0 AND "percentage" <= 100);
+
+ALTER TABLE app_database.preview_settings
+    ADD CONSTRAINT preview_settings_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.user_library
+    ADD CONSTRAINT user_library_status_check
+    CHECK ("status" IN ('SAVED', 'READING', 'FINISHED'));
+
+ALTER TABLE app_database.reading_progress
+    ADD CONSTRAINT reading_progress_percentage_check
+    CHECK ("percentage" >= 0 AND "percentage" <= 100);
+
+ALTER TABLE app_database.reading_history
+    ADD CONSTRAINT reading_history_open_count_check
+    CHECK ("open_count" >= 0);
+
+ALTER TABLE app_database.bookmarks
+    ADD CONSTRAINT bookmarks_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.highlights
+    ADD CONSTRAINT highlights_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.notes
+    ADD CONSTRAINT notes_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.search_history
+    ADD CONSTRAINT search_history_result_type_check
+    CHECK ("result_type" IN ('ALL', 'BOOKS', 'AUTHORS', 'TRANSLATORS'));
+
+ALTER TABLE app_database.search_history
+    ADD CONSTRAINT search_history_search_count_check
+    CHECK ("search_count" > 0);
+
+ALTER TABLE app_database.feedback_categories
+    ADD CONSTRAINT feedback_categories_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.feedback
+    ADD CONSTRAINT feedback_status_check
+    CHECK ("status" IN ('SUBMITTED', 'UNDER_REVIEW', 'ACCEPTED', 'REJECTED', 'FIXED', 'RESOLVED', 'WITHDRAWN'));
+
+ALTER TABLE app_database.feedback
+    ADD CONSTRAINT feedback_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.feedback_status_history
+    ADD CONSTRAINT feedback_status_history_actor_type_check
+    CHECK ("actor_type" IN ('USER', 'STAFF', 'SYSTEM'));
+
+ALTER TABLE app_database.staff_profiles
+    ADD CONSTRAINT staff_profiles_status_check
+    CHECK ("status" IN ('ACTIVE', 'DISABLED'));
+
+ALTER TABLE app_database.staff_profiles
+    ADD CONSTRAINT staff_profiles_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.staff_invitations
+    ADD CONSTRAINT staff_invitations_status_check
+    CHECK ("status" IN ('PENDING', 'ACCEPTED', 'REVOKED', 'EXPIRED'));
+
+ALTER TABLE app_database.audit_logs
+    ADD CONSTRAINT audit_logs_actor_type_check
+    CHECK ("actor_type" IN ('USER', 'STAFF', 'SYSTEM', 'SERVICE'));
+
+ALTER TABLE app_database.audit_logs
+    ADD CONSTRAINT audit_logs_outcome_check
+    CHECK ("outcome" IN ('SUCCESS', 'FAILURE', 'DENIED'));
+
+ALTER TABLE app_database.uploads
+    ADD CONSTRAINT uploads_type_check
+    CHECK ("type" IN ('EPUB', 'COVER', 'ASSET'));
+
+ALTER TABLE app_database.uploads
+    ADD CONSTRAINT uploads_size_bytes_check
+    CHECK ("size_bytes" >= 0);
+
+ALTER TABLE app_database.uploads
+    ADD CONSTRAINT uploads_status_check
+    CHECK ("status" IN ('CREATED', 'UPLOADING', 'UPLOADED', 'PROCESSING', 'CLEAN', 'REJECTED', 'ABORTED', 'FAILED'));
+
+ALTER TABLE app_database.uploads
+    ADD CONSTRAINT uploads_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.validation_results
+    ADD CONSTRAINT validation_results_validator_check
+    CHECK ("validator" IN ('CLAMAV', 'EPUBCHECK', 'MIME', 'CHECKSUM'));
+
+ALTER TABLE app_database.validation_results
+    ADD CONSTRAINT validation_results_status_check
+    CHECK ("status" IN ('PASS', 'WARN', 'FAIL'));
+
+ALTER TABLE app_database.validation_results
+    ADD CONSTRAINT validation_results_severity_check
+    CHECK ("severity" IN ('INFO', 'WARN', 'ERROR', 'CRITICAL'));
+
+ALTER TABLE app_database.processing_jobs
+    ADD CONSTRAINT processing_jobs_status_check
+    CHECK ("status" IN ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'RETRY_SCHEDULED', 'CANCELLED'));
+
+ALTER TABLE app_database.processing_jobs
+    ADD CONSTRAINT processing_jobs_attempt_count_check
+    CHECK ("attempt_count" >= 0);
+
+ALTER TABLE app_database.processing_jobs
+    ADD CONSTRAINT processing_jobs_max_attempts_check
+    CHECK ("max_attempts" > 0);
+
+ALTER TABLE app_database.processing_jobs
+    ADD CONSTRAINT processing_jobs_timeout_seconds_check
+    CHECK ("timeout_seconds" > 0);
+
+ALTER TABLE app_database.idempotency_records
+    ADD CONSTRAINT idempotency_records_actor_type_check
+    CHECK ("actor_type" IN ('USER', 'STAFF', 'SERVICE'));
+
+ALTER TABLE app_database.idempotency_records
+    ADD CONSTRAINT idempotency_records_status_check
+    CHECK ("status" IN ('IN_PROGRESS', 'COMPLETED', 'FAILED'));
+
+ALTER TABLE app_database.outbox_events
+    ADD CONSTRAINT outbox_events_status_check
+    CHECK ("status" IN ('PENDING', 'PUBLISHING', 'PUBLISHED', 'FAILED'));
+
+ALTER TABLE app_database.outbox_events
+    ADD CONSTRAINT outbox_events_attempt_count_check
+    CHECK ("attempt_count" >= 0);
+
+ALTER TABLE app_database.outbox_events
+    ADD CONSTRAINT outbox_events_max_attempts_check
+    CHECK ("max_attempts" > 0);
+
+ALTER TABLE app_database.outbox_events
+    ADD CONSTRAINT outbox_events_timeout_seconds_check
+    CHECK ("timeout_seconds" > 0);
+
+ALTER TABLE app_database.publishing_schedules
+    ADD CONSTRAINT publishing_schedules_status_check
+    CHECK ("status" IN ('SCHEDULED', 'RUNNING', 'COMPLETED', 'CANCELLED', 'FAILED'));
+
+ALTER TABLE app_database.publishing_schedules
+    ADD CONSTRAINT publishing_schedules_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.report_exports
+    ADD CONSTRAINT report_exports_format_check
+    CHECK ("format" IN ('CSV'));
+
+ALTER TABLE app_database.report_exports
+    ADD CONSTRAINT report_exports_status_check
+    CHECK ("status" IN ('QUEUED', 'PROCESSING', 'READY', 'EXPIRED', 'FAILED', 'CANCELLED'));
+
+ALTER TABLE app_database.report_exports
+    ADD CONSTRAINT report_exports_size_bytes_check
+    CHECK ("size_bytes" >= 0);
+
+ALTER TABLE app_database.notifications
+    ADD CONSTRAINT notifications_status_check
+    CHECK ("status" IN ('ACTIVE', 'RETIRED'));
+
+ALTER TABLE app_database.notification_campaigns
+    ADD CONSTRAINT notification_campaigns_status_check
+    CHECK ("status" IN ('DRAFT', 'SCHEDULED', 'SENDING', 'SENT', 'CANCELLED', 'FAILED'));
+
+ALTER TABLE app_database.notification_campaigns
+    ADD CONSTRAINT notification_campaigns_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_status_check
+    CHECK ("status" IN ('QUEUED', 'SENT', 'DELIVERED', 'OPENED', 'FAILED', 'INVALID_TOKEN'));
+
+ALTER TABLE app_database.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_attempt_number_check
+    CHECK ("attempt_number" > 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_detail_views_check
+    CHECK ("detail_views" >= 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_reader_opens_check
+    CHECK ("reader_opens" >= 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_completions_check
+    CHECK ("completions" >= 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_unique_readers_check
+    CHECK ("unique_readers" >= 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_saves_check
+    CHECK ("saves" >= 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_feedback_submissions_check
+    CHECK ("feedback_submissions" >= 0);
+
+ALTER TABLE app_database.book_metrics
+    ADD CONSTRAINT book_metrics_avg_completion_percent_check
+    CHECK ("avg_completion_percent" >= 0 AND "avg_completion_percent" <= 100);
+
+ALTER TABLE app_database.genre_metrics
+    ADD CONSTRAINT genre_metrics_detail_views_check
+    CHECK ("detail_views" >= 0);
+
+ALTER TABLE app_database.genre_metrics
+    ADD CONSTRAINT genre_metrics_reader_opens_check
+    CHECK ("reader_opens" >= 0);
+
+ALTER TABLE app_database.genre_metrics
+    ADD CONSTRAINT genre_metrics_completions_check
+    CHECK ("completions" >= 0);
+
+ALTER TABLE app_database.genre_metrics
+    ADD CONSTRAINT genre_metrics_unique_readers_check
+    CHECK ("unique_readers" >= 0);
+
+ALTER TABLE app_database.reading_metrics
+    ADD CONSTRAINT reading_metrics_reader_opens_check
+    CHECK ("reader_opens" >= 0);
+
+ALTER TABLE app_database.reading_metrics
+    ADD CONSTRAINT reading_metrics_completions_check
+    CHECK ("completions" >= 0);
+
+ALTER TABLE app_database.reading_metrics
+    ADD CONSTRAINT reading_metrics_unique_readers_check
+    CHECK ("unique_readers" >= 0);
+
+ALTER TABLE app_database.reading_metrics
+    ADD CONSTRAINT reading_metrics_avg_completion_percent_check
+    CHECK ("avg_completion_percent" >= 0 AND "avg_completion_percent" <= 100);
+
+ALTER TABLE app_database.feedback_metrics
+    ADD CONSTRAINT feedback_metrics_submitted_count_check
+    CHECK ("submitted_count" >= 0);
+
+ALTER TABLE app_database.feedback_metrics
+    ADD CONSTRAINT feedback_metrics_accepted_count_check
+    CHECK ("accepted_count" >= 0);
+
+ALTER TABLE app_database.feedback_metrics
+    ADD CONSTRAINT feedback_metrics_rejected_count_check
+    CHECK ("rejected_count" >= 0);
+
+ALTER TABLE app_database.feedback_metrics
+    ADD CONSTRAINT feedback_metrics_resolved_count_check
+    CHECK ("resolved_count" >= 0);
+
+ALTER TABLE app_database.feedback_metrics
+    ADD CONSTRAINT feedback_metrics_avg_resolution_seconds_check
+    CHECK ("avg_resolution_seconds" >= 0);
+
+ALTER TABLE app_database.user_metrics
+    ADD CONSTRAINT user_metrics_new_users_check
+    CHECK ("new_users" >= 0);
+
+ALTER TABLE app_database.user_metrics
+    ADD CONSTRAINT user_metrics_active_users_check
+    CHECK ("active_users" >= 0);
+
+ALTER TABLE app_database.user_metrics
+    ADD CONSTRAINT user_metrics_returning_users_check
+    CHECK ("returning_users" >= 0);
+
+ALTER TABLE app_database.user_metrics
+    ADD CONSTRAINT user_metrics_suspended_users_check
+    CHECK ("suspended_users" >= 0);
+
+ALTER TABLE app_database.user_activity_summary
+    ADD CONSTRAINT user_activity_summary_books_saved_check
+    CHECK ("books_saved" >= 0);
+
+ALTER TABLE app_database.user_activity_summary
+    ADD CONSTRAINT user_activity_summary_books_started_check
+    CHECK ("books_started" >= 0);
+
+ALTER TABLE app_database.user_activity_summary
+    ADD CONSTRAINT user_activity_summary_books_finished_check
+    CHECK ("books_finished" >= 0);
+
+ALTER TABLE app_database.user_activity_summary
+    ADD CONSTRAINT user_activity_summary_feedback_submitted_check
+    CHECK ("feedback_submitted" >= 0);
+
+ALTER TABLE app_database.user_activity_summary
+    ADD CONSTRAINT user_activity_summary_active_days_30d_check
+    CHECK ("active_days_30d" >= 0 AND "active_days_30d" <= 31);
+
+ALTER TABLE app_database.plans
+    ADD CONSTRAINT plans_price_minor_check
+    CHECK ("price_minor" >= 0);
+
+ALTER TABLE app_database.plans
+    ADD CONSTRAINT plans_billing_interval_check
+    CHECK ("billing_interval" IN ('MONTH', 'YEAR', 'ONE_TIME'));
+
+ALTER TABLE app_database.plans
+    ADD CONSTRAINT plans_billing_interval_count_check
+    CHECK ("billing_interval_count" > 0);
+
+ALTER TABLE app_database.plans
+    ADD CONSTRAINT plans_status_check
+    CHECK ("status" IN ('ACTIVE', 'INACTIVE', 'ARCHIVED'));
+
+ALTER TABLE app_database.plans
+    ADD CONSTRAINT plans_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.subscriptions
+    ADD CONSTRAINT subscriptions_status_check
+    CHECK ("status" IN ('PENDING', 'ACTIVE', 'PAST_DUE', 'CANCELLED', 'EXPIRED'));
+
+ALTER TABLE app_database.subscriptions
+    ADD CONSTRAINT subscriptions_revision_check
+    CHECK ("revision" >= 1);
+
+ALTER TABLE app_database.entitlements
+    ADD CONSTRAINT entitlements_source_type_check
+    CHECK ("source_type" IN ('SUBSCRIPTION', 'PURCHASE', 'ADMIN', 'PROMO'));
+
+ALTER TABLE app_database.entitlements
+    ADD CONSTRAINT entitlements_access_type_check
+    CHECK ("access_type" IN ('FULL_READ', 'PREVIEW'));
+
+ALTER TABLE app_database.entitlements
+    ADD CONSTRAINT entitlements_status_check
+    CHECK ("status" IN ('ACTIVE', 'REVOKED', 'EXPIRED'));
+
+ALTER TABLE app_database.checkout_sessions
+    ADD CONSTRAINT checkout_sessions_status_check
+    CHECK ("status" IN ('CREATED', 'OPEN', 'COMPLETED', 'EXPIRED', 'CANCELLED'));
+
+ALTER TABLE app_database.payments
+    ADD CONSTRAINT payments_amount_minor_check
+    CHECK ("amount_minor" >= 0);
+
+ALTER TABLE app_database.payments
+    ADD CONSTRAINT payments_status_check
+    CHECK ("status" IN ('PENDING', 'SUCCEEDED', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED'));
+
+ALTER TABLE app_database.payment_events
+    ADD CONSTRAINT payment_events_processing_status_check
+    CHECK ("processing_status" IN ('RECEIVED', 'PROCESSED', 'FAILED', 'IGNORED'));
+
+ALTER TABLE app_database.home_sections
+    ADD CONSTRAINT home_sections_collection_type_check
+    CHECK (("type" = 'COLLECTION' AND "collection_id" IS NOT NULL) OR ("type" <> 'COLLECTION' AND "collection_id" IS NULL));
+
+ALTER TABLE app_database.preview_settings
+    ADD CONSTRAINT preview_settings_mode_payload_check
+    CHECK (("mode" <> 'PERCENTAGE' OR "percentage" IS NOT NULL) AND ("mode" <> 'RANGE' OR ("range_start_locator" IS NOT NULL AND "range_end_locator" IS NOT NULL)) AND ("mode" <> 'SAMPLE_FILE' OR "sample_file_id" IS NOT NULL));
+
+ALTER TABLE app_database.notification_deliveries
+    ADD CONSTRAINT notification_deliveries_source_check
+    CHECK ("notification_id" IS NOT NULL OR "campaign_id" IS NOT NULL);
+
+COMMIT;
+BEGIN;
+
+ALTER TABLE app_database.legal_documents
+    ADD CONSTRAINT legal_documents_content_or_url_check
+    CHECK ("content" IS NOT NULL OR "content_url" IS NOT NULL);
+
+COMMIT;
+
+
+-- ============================================================
+-- ACTIVE SUPER_ADMIN transactional invariant
+-- Blueprint v1.1
+-- ============================================================
+
+BEGIN;
+
+-- Acquire one transaction-scoped global lock before any mutation
+-- that can reduce the effective ACTIVE SUPER_ADMIN set.
+CREATE OR REPLACE FUNCTION app_database.lock_active_super_admin_invariant()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app_database
+AS $$
+BEGIN
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            'boilab.active_super_admin.invariant',
+            0
+        )
+    );
+
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+-- Deferred final-state assertion.
+CREATE OR REPLACE FUNCTION app_database.assert_active_super_admin_invariant()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = pg_catalog, app_database
+AS $$
+BEGIN
+    -- Defensive acquisition: normally already held by BEFORE trigger.
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended(
+            'boilab.active_super_admin.invariant',
+            0
+        )
+    );
+
+    IF NOT EXISTS (
+        SELECT 1
+        FROM app_database.staff_profiles sp
+        JOIN app_database.users u
+          ON u.id = sp.user_id
+        JOIN app_database.role_assignments ra
+          ON ra.staff_profile_id = sp.id
+         AND ra.revoked_at IS NULL
+        JOIN app_database.roles r
+          ON r.id = ra.role_id
+        WHERE sp.status = 'ACTIVE'
+          AND u.status = 'ACTIVE'
+          AND u.deleted_at IS NULL
+          AND r.key = 'SUPER_ADMIN'
+          AND r.is_active = true
+    ) THEN
+        RAISE EXCEPTION
+            USING
+                ERRCODE = '23514',
+                MESSAGE = 'At least one ACTIVE SUPER_ADMIN must remain.',
+                CONSTRAINT = 'active_super_admin_invariant';
+    END IF;
+
+    RETURN NULL;
+END;
+$$;
+
+
+-- ------------------------------------------------------------
+-- role_assignments
+-- ------------------------------------------------------------
+
+CREATE TRIGGER active_super_admin_lock_role_assignments
+BEFORE UPDATE OF staff_profile_id, role_id, revoked_at OR DELETE
+ON app_database.role_assignments
+FOR EACH ROW
+EXECUTE FUNCTION app_database.lock_active_super_admin_invariant();
+
+CREATE CONSTRAINT TRIGGER active_super_admin_check_role_assignments
+AFTER UPDATE OF staff_profile_id, role_id, revoked_at OR DELETE
+ON app_database.role_assignments
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION app_database.assert_active_super_admin_invariant();
+
+
+-- ------------------------------------------------------------
+-- staff_profiles
+-- ------------------------------------------------------------
+
+CREATE TRIGGER active_super_admin_lock_staff_profiles
+BEFORE UPDATE OF user_id, status OR DELETE
+ON app_database.staff_profiles
+FOR EACH ROW
+EXECUTE FUNCTION app_database.lock_active_super_admin_invariant();
+
+CREATE CONSTRAINT TRIGGER active_super_admin_check_staff_profiles
+AFTER UPDATE OF user_id, status OR DELETE
+ON app_database.staff_profiles
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION app_database.assert_active_super_admin_invariant();
+
+
+-- ------------------------------------------------------------
+-- users
+-- Covers DISABLED / SUSPENDED / DELETED account state,
+-- including account-deletion finalization.
+-- ------------------------------------------------------------
+
+CREATE TRIGGER active_super_admin_lock_users
+BEFORE UPDATE OF status, deleted_at OR DELETE
+ON app_database.users
+FOR EACH ROW
+EXECUTE FUNCTION app_database.lock_active_super_admin_invariant();
+
+CREATE CONSTRAINT TRIGGER active_super_admin_check_users
+AFTER UPDATE OF status, deleted_at OR DELETE
+ON app_database.users
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION app_database.assert_active_super_admin_invariant();
+
+
+-- ------------------------------------------------------------
+-- roles
+-- Prevent renaming/deactivating/deleting the effective role.
+-- ------------------------------------------------------------
+
+CREATE TRIGGER active_super_admin_lock_roles
+BEFORE UPDATE OF key, is_active OR DELETE
+ON app_database.roles
+FOR EACH ROW
+EXECUTE FUNCTION app_database.lock_active_super_admin_invariant();
+
+CREATE CONSTRAINT TRIGGER active_super_admin_check_roles
+AFTER UPDATE OF key, is_active OR DELETE
+ON app_database.roles
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION app_database.assert_active_super_admin_invariant();
+
+COMMIT;

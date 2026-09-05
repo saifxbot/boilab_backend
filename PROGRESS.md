@@ -341,3 +341,20 @@ Freeze statement:
 - [ ] Open pull request
 - [ ] Run CI
 - [ ] Merge after CI/review passes
+
+## Database hardening validation - 2026-09-05
+
+- [x] PostgreSQL FTS + pg_trgm hardening added to production baseline migration
+- [x] Bengali FTS runtime validated for authors and books
+- [x] 7 GIN search indexes validated
+- [x] 143 Blueprint-aligned CHECK constraints validated from fresh migration replay
+- [x] Invalid range, workflow, cross-column and deletion-state values rejected at runtime
+- [x] ACTIVE SUPER_ADMIN transactional invariant implemented
+- [x] 8 SUPER_ADMIN guard triggers and 2 guard functions validated
+- [x] Last ACTIVE SUPER_ADMIN revocation/disable/deletion prevented
+- [x] Concurrent SUPER_ADMIN revocation race tested; one transaction rejected and one ACTIVE SUPER_ADMIN preserved
+- [x] Fresh-zero production migration replay passed
+- [x] Prisma validate/generate/status passed
+- [x] Lint passed
+- [x] Build passed
+- [x] Jest: 2/2 suites, 12/12 tests passed
