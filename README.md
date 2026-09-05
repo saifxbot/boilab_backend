@@ -1,10 +1,10 @@
 # Ebook Platform Backend Bootstrap — v0.1.1 Revised
 
-Production-oriented **modular monolith + isolated worker** bootstrap aligned with API Specification v1.2.
+Production-oriented **modular monolith + isolated worker** bootstrap aligned with **API Specification v1.2**.
 
 ## What this revision fixes
 
-- valid `package.json` and clean Nest monorepo build configuration
+- valid `package.json` and clean NestJS monorepo build configuration
 - API/infrastructure notification module naming collision removed
 - explicit Public / Optional Auth / Required Auth boundary
 - Cognito access-token verifier scaffold using cached JWKS library behavior
@@ -21,57 +21,29 @@ Production-oriented **modular monolith + isolated worker** bootstrap aligned wit
 - Docker healthchecks, `.dockerignore`, lint/format/typecheck/test configuration
 - Terraform environment/module folder blueprint
 - package-lock bootstrap policy so first install can generate the lock without breaking the template
+- Prisma 7.10 PostgreSQL integration
+- production database schema for API v1.2
+- consolidated production baseline migration
+- PostgreSQL partitioning, advanced uniqueness constraints and search extensions
+- Prisma PostgreSQL driver adapter runtime integration
 
 ## Architecture
 
 ```text
 Android / Admin PWA
-        | HTTPS
-CloudFront / WAF / Shield Standard
         |
-      API app (NestJS)
-     /    |     \
-Postgres Redis   S3
+      HTTPS
         |
-     Queue/EventBridge
+   API / Edge Layer
         |
-   isolated Worker
-   | ClamAV | EPUBCheck | FCM
-```
-
-## Important database rule
-
-The database module exists, but **no business schema is invented**. Prisma remains intentionally uninitialized until ERD/database design is approved.
-
-## Local bootstrap
-
-```bash
-cp .env.example .env
-docker compose up -d postgres redis
-npm install
-# commit the generated package-lock.json before team implementation branches diverge
-npm run typecheck
-npm run start:dev
-```
-
-## API contract
-
-- REST + JSON
-- base prefix `/api/v1`
-- Swagger/OpenAPI from NestJS DTOs
-- Cognito JWT verification
-- RBAC
-- private S3 / short-lived content access
-- Redis is non-authoritative
-- async long-running work belongs in worker
-- stable request IDs/error contracts
-
-
-## v0.1.1 security/access patch
-
-- Guest preview branch added to centralized book access policy.
-- Redis sliding-window rate limiting replaces fixed windows.
-- PostgreSQL `SELECT 1` is part of readiness without introducing any schema.
-- Granular permission guard scaffold added alongside minimum-role access classes.
-
-See `PATCH_NOTES_v0.1.1.md`.
+   API app (NestJS)
+    /      |       \
+Postgres  Redis     S3
+   |                 |
+   |              CloudFront
+   |
+Queue / EventBridge
+        |
+  isolated Worker
+   |      |       |
+ClamAV EPUBCheck  FCM

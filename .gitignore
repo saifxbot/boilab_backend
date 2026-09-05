@@ -11,3 +11,8 @@ coverage/
 tmp/
 uploads/
 clamav-data/
+
+# Prisma generated client
+/generated/prisma/
+/prisma/scratch-backups/
+/prisma/*.bak
