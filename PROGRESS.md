@@ -333,11 +333,11 @@ Freeze statement:
 
 ## Next Steps
 
-- [ ] Add `PROGRESS.md` to the branch
-- [ ] Review staged diff
-- [ ] Run final format / validate / generate / migration status
-- [ ] Commit branch
-- [ ] Push branch
+- [x] Add `PROGRESS.md` to the branch
+- [x] Review staged diff
+- [x] Run final format / validate / generate / migration status
+- [x] Commit branch
+- [x] Push branch
 - [ ] Open pull request
 - [ ] Run CI
 - [ ] Merge after CI/review passes
