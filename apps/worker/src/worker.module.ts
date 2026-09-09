@@ -9,6 +9,7 @@ import { NotificationsInfrastructureModule } from '@app/notifications/notificati
 import { EpubModule } from '@app/epub/epub.module';
 import { DomainEventsModule } from '@app/domain-events/domain-events.module';
 import { AuditModule } from '@app/audit/audit.module';
+import { PartitionMaintenanceService } from './maintenance/partition-maintenance.service';
 
 @Module({
   imports: [
@@ -22,6 +23,9 @@ import { AuditModule } from '@app/audit/audit.module';
     EpubModule,
     DomainEventsModule,
     AuditModule,
+  ],
+  providers: [
+    PartitionMaintenanceService,
   ],
 })
 export class WorkerModule {}

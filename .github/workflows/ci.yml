@@ -1,21 +1,125 @@
 name: backend-ci
+
 on:
   pull_request:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   validate:
     runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ebook
+          POSTGRES_PASSWORD: ebook
+          POSTGRES_DB: ebook
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ebook -d ebook"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://ebook:ebook@127.0.0.1:5432/ebook?schema=app_database
+      PSQL_DATABASE_URL: postgresql://ebook:ebook@127.0.0.1:5432/ebook
+      DATABASE_SSL_MODE: disable
+      AWS_REGION: eu-north-1
+      PARTITION_MAINTENANCE_MONTHS_AHEAD: 6
+      PARTITION_MIN_HORIZON_MONTHS: 3
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
       - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Test
+        run: npm test
+
+      - name: Validate Prisma schema
+        run: npm run db:validate
+
+      - name: Generate Prisma client
+        run: npm run db:generate
+
+      - name: Deploy migrations
+        run: npm run db:deploy
+
+      - name: Verify migration status
+        run: npm run db:status
+
+      - name: Install PostgreSQL client
         run: |
-          if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Verify database inventory
+        run: |
+          psql "$PSQL_DATABASE_URL" \
+            -v ON_ERROR_STOP=1 \
+            -f prisma/verification/assert_inventory.sql
+
+      - name: Verify super-admin behavioral invariants
+        run: |
+          psql "$PSQL_DATABASE_URL" \
+            -v ON_ERROR_STOP=1 \
+            -f prisma/verification/assert_super_admin_behavior.sql
+
+      - name: Build applications
+        run: npm run build
+
+      - name: Build production API image
+        run: docker build -f Dockerfile -t boilab-api:ci .
+
+      - name: Build production worker image
+        run: docker build -f Dockerfile.worker -t boilab-worker:ci .
+
+      - name: Build production migration image
+        run: docker build -f Dockerfile.migrate -t boilab-migrate:ci .
+
+      - name: Verify worker fail-closed contract
+        run: |
+          set +e
+          docker run --rm \
+            -e NODE_ENV=development \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e DATABASE_SSL_MODE=disable \
+            -e AWS_REGION="$AWS_REGION" \
+            boilab-worker:ci
+          code=$?
+          set -e
+
+          if [ "$code" -eq 0 ]; then
+            echo "Worker unexpectedly succeeded without a command."
+            exit 1
+          fi
+
+          echo "Worker fail-closed behavior verified."
+
+      - name: Verify scheduled partition task
+        run: |
+          docker run --rm \
+            --network host \
+            -e NODE_ENV=development \
+            -e DATABASE_URL="$DATABASE_URL" \
+            -e DATABASE_SSL_MODE=disable \
+            -e AWS_REGION="$AWS_REGION" \
+            boilab-worker:ci \
+            partition-maintenance

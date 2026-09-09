@@ -1,33 +1,25 @@
 import {
   Injectable,
   Logger,
-  OnModuleDestroy,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Pool } from 'pg';
+import { DatabaseService } from './database.service';
 
 @Injectable()
-export class DatabaseConnectivityService implements OnModuleDestroy {
-  private readonly logger = new Logger(DatabaseConnectivityService.name);
-  private readonly pool: Pool;
+export class DatabaseConnectivityService {
+  private readonly logger = new Logger(
+    DatabaseConnectivityService.name,
+  );
 
-  constructor(config: ConfigService) {
-    this.pool = new Pool({
-      connectionString: config.getOrThrow<string>('DATABASE_URL'),
-      max: 2,
-      connectionTimeoutMillis: 1500,
-      idleTimeoutMillis: 10_000,
-      application_name: 'ebook-platform-api-health',
-
-      ssl: {
-        rejectUnauthorized: false,
-      },
-    });
-  }
+  constructor(
+    private readonly database: DatabaseService,
+  ) {}
 
   async ping(): Promise<boolean> {
     try {
-      const result = await this.pool.query('SELECT 1 AS ok');
+      const result = await this.database.query<{ ok: number }>(
+        'SELECT 1 AS ok',
+      );
+
       return result.rowCount === 1;
     } catch (error) {
       if (error instanceof Error) {
@@ -43,9 +35,5 @@ export class DatabaseConnectivityService implements OnModuleDestroy {
 
       throw error;
     }
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.pool.end();
   }
 }
