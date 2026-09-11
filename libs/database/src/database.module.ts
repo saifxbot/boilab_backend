@@ -1,15 +1,19 @@
-import { Global, Module } from '@nestjs/common';
+import {
+  Global,
+  Module,
+} from '@nestjs/common';
 import { DatabaseConnectivityService } from './database-connectivity.service';
+import { DatabaseService } from './database.service';
 
 @Global()
 @Module({
-  providers: [DatabaseConnectivityService],
-  exports: [DatabaseConnectivityService],
+  providers: [
+    DatabaseService,
+    DatabaseConnectivityService,
+  ],
+  exports: [
+    DatabaseService,
+    DatabaseConnectivityService,
+  ],
 })
 export class DatabaseModule {}
-
-/**
- * This module intentionally has no business ORM/models yet.
- * The connectivity probe is schema-independent (`SELECT 1`) so production
- * readiness can verify PostgreSQL before the ERD/Prisma design is finalized.
- */

@@ -1,13 +1,16 @@
 node_modules/
 dist/
 coverage/
-.env
-.env.*
 !.env.example
 *.log
 .DS_Store
 .idea/
-.vscode/
 tmp/
 uploads/
 clamav-data/
+
+# Prisma generated client
+/generated/prisma/
+/prisma/scratch-backups/
+/prisma/*.bak
+config.bat

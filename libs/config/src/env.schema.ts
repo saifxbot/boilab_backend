@@ -50,10 +50,46 @@ export const envSchema = z.object({
     .string()
     .default('docs'),
 
-  // Required now
+  // Database
+  DATABASE_SSL_MODE: z
+    .enum([
+      'disable',
+      'require',
+      'verify-full',
+    ])
+    .default('disable'),
+
+  // Required for verify-full.
+  // Production should use the trusted AWS RDS CA bundle.
+  DATABASE_SSL_CA_PATH: z
+    .string()
+    .min(1)
+    .optional(),
+
   DATABASE_URL: z
     .string()
     .min(1),
+
+  // Operational partition policy.
+  //
+  // 6 means current UTC month + next 6 months
+  // = 7 physical monthly partitions per parent.
+  PARTITION_MAINTENANCE_MONTHS_AHEAD: z
+    .coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24)
+    .default(6),
+
+  // Operational safety threshold, not a schema invariant.
+  PARTITION_MIN_HORIZON_MONTHS: z
+    .coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24)
+    .default(3),
 
   AWS_REGION: z
     .string()
@@ -120,6 +156,11 @@ export const envSchema = z.object({
     .optional()
     .default(''),
 
+  COGNITO_USER_POOL_DOMAIN: z
+    .string()
+    .optional()
+    .default(''),
+
   FCM_PROJECT_ID: z
     .string()
     .optional()
@@ -128,6 +169,42 @@ export const envSchema = z.object({
   LOG_LEVEL: z
     .string()
     .default('info'),
+}).superRefine((env, ctx) => {
+  if (
+    env.PARTITION_MIN_HORIZON_MONTHS >=
+    env.PARTITION_MAINTENANCE_MONTHS_AHEAD
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['PARTITION_MIN_HORIZON_MONTHS'],
+      message:
+        'PARTITION_MIN_HORIZON_MONTHS must be lower than PARTITION_MAINTENANCE_MONTHS_AHEAD.',
+    });
+  }
+
+  if (
+    env.DATABASE_SSL_MODE === 'verify-full' &&
+    !env.DATABASE_SSL_CA_PATH
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DATABASE_SSL_CA_PATH'],
+      message:
+        'DATABASE_SSL_CA_PATH is required when DATABASE_SSL_MODE=verify-full.',
+    });
+  }
+
+  if (
+    env.NODE_ENV === 'production' &&
+    env.DATABASE_SSL_MODE !== 'verify-full'
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['DATABASE_SSL_MODE'],
+      message:
+        'Production requires DATABASE_SSL_MODE=verify-full.',
+    });
+  }
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

@@ -2,7 +2,7 @@
   "name": "ebook-platform-backend",
   "version": "0.1.1",
   "private": true,
-  "description": "NestJS backend bootstrap aligned with Ebook Platform API Specification v1.2 \u2014 access/security patch",
+  "description": "NestJS backend bootstrap aligned with Ebook Platform API Specification v1.2 — access/security patch",
   "engines": {
     "node": ">=22"
   },
@@ -20,7 +20,12 @@
     "test": "jest --runInBand",
     "test:watch": "jest --watch",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build",
+    "db:format": "prisma format --schema=prisma/schema.prisma",
+    "db:validate": "prisma validate --schema=prisma/schema.prisma",
+    "db:generate": "prisma generate --schema=prisma/schema.prisma",
+    "db:status": "prisma migrate status --schema=prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema=prisma/schema.prisma"
   },
   "dependencies": {
     "@aws-sdk/client-eventbridge": "^3.0.0",
@@ -34,6 +39,8 @@
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/swagger": "^11.0.0",
+    "@prisma/adapter-pg": "^7.10.0",
+    "@prisma/client": "^7.10.0",
     "aws-jwt-verify": "^5.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.0",
@@ -41,11 +48,11 @@
     "firebase-admin": "^13.0.0",
     "helmet": "^8.0.0",
     "ioredis": "^5.0.0",
+    "pg": "^8.13.0",
     "pino": "^9.0.0",
     "reflect-metadata": "^0.2.0",
     "rxjs": "^7.8.0",
-    "zod": "^4.0.0",
-    "pg": "^8.13.0"
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -54,16 +61,18 @@
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^22.0.0",
+    "@types/pg": "^8.11.0",
     "@types/supertest": "^6.0.0",
+    "dotenv": "^17.4.2",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^10.0.0",
     "jest": "^30.0.0",
     "prettier": "^3.0.0",
+    "prisma": "^7.10.0",
     "supertest": "^7.0.0",
     "ts-jest": "^29.0.0",
     "ts-node": "^10.9.0",
     "typescript": "^5.8.0",
-    "typescript-eslint": "^8.0.0",
-    "@types/pg": "^8.11.0"
+    "typescript-eslint": "^8.0.0"
   }
 }

@@ -1,0 +1,2060 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// Native PostgreSQL enums
+// Stable / low-churn value sets from Schema Blueprint v1.1
+// ============================================================
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DISABLED
+  DELETED
+
+  @@map("user_status")
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  WEB
+  WINDOWS
+
+  @@map("device_platform")
+}
+
+enum AuthProvider {
+  COGNITO
+
+  @@map("auth_provider")
+}
+
+enum PushProvider {
+  FCM
+
+  @@map("push_provider")
+}
+
+// ============================================================
+// 02. Identity, Authentication Mapping & Account Lifecycle
+// ============================================================
+
+model User {
+  id                      String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                   String?    @db.VarChar(320)
+  normalizedEmail         String?    @map("normalized_email") @db.VarChar(320)
+  emailVerified           Boolean    @default(false) @map("email_verified")
+  displayName             String?    @map("display_name") @db.VarChar(100)
+  avatarUrl               String?    @map("avatar_url") @db.Text
+  status                  UserStatus @default(ACTIVE)
+  statusReason            String?    @map("status_reason") @db.Text
+  suspendedUntil          DateTime?  @map("suspended_until") @db.Timestamptz(6)
+  adminNote               String?    @map("admin_note") @db.Text
+  onboardingCompletedAt   DateTime?  @map("onboarding_completed_at") @db.Timestamptz(6)
+  preferencesConfiguredAt DateTime?  @map("preferences_configured_at") @db.Timestamptz(6)
+  lastSeenAt              DateTime?  @map("last_seen_at") @db.Timestamptz(6)
+  deletedAt               DateTime?  @map("deleted_at") @db.Timestamptz(6)
+  revision                Int        @default(1)
+  createdAt               DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  authIdentities           UserAuthIdentity[]
+  sessions                 Session[]
+  devices                  Device[]
+  deletionRequests         AccountDeletionRequest[]
+  dataExportRequests       DataExportRequest[]
+  staffProfile             StaffProfile?
+  acceptedStaffInvitations StaffInvitation[]        @relation("StaffInvitationAcceptedUser")
+  legalConsents            UserLegalConsent[]
+
+  genrePreferences        UserGenrePreference[]    @relation("UserGenrePreferences")
+  themePreferences        UserThemePreference[]    @relation("UserThemePreferences")
+  moodPreferences         UserMoodPreference[]     @relation("UserMoodPreferences")
+  readerSettings          UserReaderSetting?       @relation("UserReaderSetting")
+  notificationPreferences NotificationPreference[] @relation("UserNotificationPreferences")
+  libraryEntries          UserLibrary[]            @relation("UserLibraryEntries")
+  readingProgressEntries  ReadingProgress[]        @relation("UserReadingProgress")
+  readingHistoryEntries   ReadingHistory[]         @relation("UserReadingHistory")
+  bookmarks               Bookmark[]               @relation("UserBookmarks")
+  highlights              Highlight[]              @relation("UserHighlights")
+  notes                   Note[]                   @relation("UserNotes")
+  searchHistory           SearchHistory[]          @relation("UserSearchHistory")
+  feedbackItems           Feedback[]               @relation("FeedbackSubmittedByUser")
+  feedbackStatusActions   FeedbackStatusHistory[]  @relation("FeedbackStatusActorUser")
+  auditLogs               AuditLog[]               @relation("AuditActorUser")
+  workflowHistory         WorkflowHistory[]        @relation("WorkflowActorUser")
+  requestedProcessingJobs ProcessingJob[]          @relation("ProcessingJobRequestedByUser")
+  inboxNotifications      UserNotification[]       @relation("UserInboxNotifications")
+  notificationDeliveries  NotificationDelivery[]   @relation("NotificationDeliveryUser")
+  activitySummary         UserActivitySummary?     @relation("UserActivitySummary")
+  subscriptions           Subscription[]           @relation("UserSubscriptions")
+  entitlements            Entitlement[]            @relation("UserEntitlements")
+  checkoutSessions        CheckoutSession[]        @relation("UserCheckoutSessions")
+  payments                Payment[]                @relation("UserPayments")
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([lastSeenAt])
+  @@map("users")
+}
+
+model UserAuthIdentity {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String       @map("user_id") @db.Uuid
+  provider      AuthProvider @default(COGNITO)
+  issuer        String       @db.Text
+  subject       String       @db.VarChar(255)
+  emailSnapshot String?      @map("email_snapshot") @db.VarChar(320)
+  emailVerified Boolean?     @map("email_verified")
+  lastSyncedAt  DateTime     @default(now()) @map("last_synced_at") @db.Timestamptz(6)
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([issuer, subject])
+  @@index([userId])
+  @@map("user_auth_identities")
+}
+
+model Session {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  deviceId         String?   @map("device_id") @db.Uuid
+  sessionLabel     String?   @map("session_label") @db.VarChar(120)
+  lastSeenAt       DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  revocationReason String?   @map("revocation_reason") @db.VarChar(120)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt])
+  @@index([userId, lastSeenAt(sort: Desc)])
+  @@index([deviceId])
+  @@map("sessions")
+}
+
+model Device {
+  id                     String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                 String         @map("user_id") @db.Uuid
+  installationId         String         @unique @map("installation_id") @db.VarChar(255)
+  platform               DevicePlatform
+  appVersion             String         @map("app_version") @db.VarChar(50)
+  locale                 String?        @db.VarChar(20)
+  pushProvider           PushProvider?  @map("push_provider")
+  pushToken              String?        @map("push_token") @db.Text
+  pushTokenHash          String?        @map("push_token_hash") @db.Char(64)
+  pushStatus             String         @default("UNREGISTERED") @map("push_status") @db.VarChar(32)
+  pushTokenRefreshedAt   DateTime?      @map("push_token_refreshed_at") @db.Timestamptz(6)
+  pushTokenInvalidatedAt DateTime?      @map("push_token_invalidated_at") @db.Timestamptz(6)
+  lastSeenAt             DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz(6)
+  unregisteredAt         DateTime?      @map("unregistered_at") @db.Timestamptz(6)
+  revision               Int            @default(1)
+  createdAt              DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  sessions Session[]
+
+  notificationDeliveries NotificationDelivery[] @relation("NotificationDeliveryDevice")
+
+  @@index([userId, lastSeenAt(sort: Desc)])
+  @@map("devices")
+}
+
+model AccountDeletionRequest {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  status       String    @default("REQUESTED") @db.VarChar(32)
+  reason       String?   @db.Text
+  requestedAt  DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  scheduledFor DateTime? @map("scheduled_for") @db.Timestamptz(6)
+  processingAt DateTime? @map("processing_at") @db.Timestamptz(6)
+  completedAt  DateTime? @map("completed_at") @db.Timestamptz(6)
+  cancelledAt  DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  failedAt     DateTime? @map("failed_at") @db.Timestamptz(6)
+  failureCode  String?   @map("failure_code") @db.VarChar(100)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([status, scheduledFor])
+  @@map("account_deletion_requests")
+}
+
+model DataExportRequest {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  status         String    @default("QUEUED") @db.VarChar(32)
+  s3Bucket       String?   @map("s3_bucket") @db.Text
+  s3Key          String?   @map("s3_key") @db.Text
+  contentType    String?   @map("content_type") @db.VarChar(100)
+  sizeBytes      BigInt?   @map("size_bytes") @db.BigInt
+  checksumSha256 String?   @map("checksum_sha256") @db.Char(64)
+  requestedAt    DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt      DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
+  errorCode      String?   @map("error_code") @db.VarChar(100)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status])
+  @@index([expiresAt])
+  @@map("data_export_requests")
+}
+
+// ============================================================
+// 08. Staff Profiles, RBAC & Invitations
+// ============================================================
+
+model StaffProfile {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String    @unique @map("user_id") @db.Uuid
+  jobTitle       String?   @map("job_title") @db.VarChar(160)
+  status         String    @default("ACTIVE") @db.VarChar(32)
+  disabledReason String?   @map("disabled_reason") @db.Text
+  disabledAt     DateTime? @map("disabled_at") @db.Timestamptz(6)
+  revision       Int       @default(1)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  roleAssignments         RoleAssignment[]  @relation("StaffRoleAssignments")
+  assignedRoleAssignments RoleAssignment[]  @relation("RoleAssignmentAssignedBy")
+  sentInvitations         StaffInvitation[] @relation("StaffInvitationInvitedBy")
+  acceptedInvitations     StaffInvitation[] @relation("StaffInvitationAcceptedStaff")
+  legalDocumentsCreated   LegalDocument[]   @relation("LegalDocumentCreatedBy")
+  createdBooks            Book[]            @relation("BookCreatedBy")
+  updatedBooks            Book[]            @relation("BookUpdatedBy")
+  createdBookVersions     BookVersion[]     @relation("BookVersionCreatedBy")
+  uploads                 Upload[]          @relation("UploadCreatedBy")
+
+  collectionsCreated           Collection[]            @relation("CollectionCreatedBy")
+  homeSectionsCreated          HomeSection[]           @relation("HomeSectionCreatedBy")
+  previewSettingsUpdated       PreviewSetting[]        @relation("PreviewSettingUpdatedBy")
+  feedbackStatusActions        FeedbackStatusHistory[] @relation("FeedbackStatusActorStaff")
+  feedbackAssignmentsReceived  FeedbackAssignment[]    @relation("FeedbackAssignedToStaff")
+  feedbackAssignmentsMade      FeedbackAssignment[]    @relation("FeedbackAssignedByStaff")
+  auditLogs                    AuditLog[]              @relation("AuditActorStaff")
+  workflowHistory              WorkflowHistory[]       @relation("WorkflowActorStaff")
+  requestedProcessingJobs      ProcessingJob[]         @relation("ProcessingJobRequestedByStaff")
+  publishingSchedulesCreated   PublishingSchedule[]    @relation("PublishingScheduleCreatedBy")
+  reportExportsRequested       ReportExport[]          @relation("ReportExportRequestedBy")
+  notificationsCreated         Notification[]          @relation("NotificationCreatedBy")
+  notificationCampaignsCreated NotificationCampaign[]  @relation("NotificationCampaignCreatedBy")
+
+  @@index([status])
+  @@map("staff_profiles")
+}
+
+model Role {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String   @unique @db.VarChar(64)
+  name        String   @db.VarChar(120)
+  description String?  @db.Text
+  isSystem    Boolean  @default(true) @map("is_system")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  permissions     RolePermission[]
+  assignments     RoleAssignment[]
+  invitationRoles StaffInvitationRole[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String   @unique @db.VarChar(120)
+  name        String   @db.VarChar(160)
+  description String?  @db.Text
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String   @map("role_id") @db.Uuid
+  permissionId String   @map("permission_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+model RoleAssignment {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  staffProfileId    String    @map("staff_profile_id") @db.Uuid
+  roleId            String    @map("role_id") @db.Uuid
+  assignedByStaffId String?   @map("assigned_by_staff_id") @db.Uuid
+  assignedAt        DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  staffProfile StaffProfile  @relation("StaffRoleAssignments", fields: [staffProfileId], references: [id], onDelete: Restrict)
+  role         Role          @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedBy   StaffProfile? @relation("RoleAssignmentAssignedBy", fields: [assignedByStaffId], references: [id], onDelete: SetNull)
+
+  @@index([staffProfileId, revokedAt])
+  @@index([roleId, revokedAt])
+  @@map("role_assignments")
+}
+
+model StaffInvitation {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                  String    @db.VarChar(320)
+  normalizedEmail        String    @map("normalized_email") @db.VarChar(320)
+  status                 String    @default("PENDING") @db.VarChar(32)
+  invitedByStaffId       String    @map("invited_by_staff_id") @db.Uuid
+  acceptanceTokenHash    String?   @map("acceptance_token_hash") @db.Char(64)
+  expiresAt              DateTime  @map("expires_at") @db.Timestamptz(6)
+  acceptedByUserId       String?   @map("accepted_by_user_id") @db.Uuid
+  acceptedStaffProfileId String?   @map("accepted_staff_profile_id") @db.Uuid
+  acceptedAt             DateTime? @map("accepted_at") @db.Timestamptz(6)
+  revokedAt              DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  invitedByStaff       StaffProfile  @relation("StaffInvitationInvitedBy", fields: [invitedByStaffId], references: [id], onDelete: Restrict)
+  acceptedByUser       User?         @relation("StaffInvitationAcceptedUser", fields: [acceptedByUserId], references: [id], onDelete: Restrict)
+  acceptedStaffProfile StaffProfile? @relation("StaffInvitationAcceptedStaff", fields: [acceptedStaffProfileId], references: [id], onDelete: Restrict)
+
+  roles StaffInvitationRole[]
+
+  @@index([expiresAt, status])
+  @@map("staff_invitations")
+}
+
+model StaffInvitationRole {
+  staffInvitationId String   @map("staff_invitation_id") @db.Uuid
+  roleId            String   @map("role_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  invitation StaffInvitation @relation(fields: [staffInvitationId], references: [id], onDelete: Cascade)
+  role       Role            @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([staffInvitationId, roleId])
+  @@map("staff_invitation_roles")
+}
+
+// ============================================================
+// 01. Platform Configuration, Languages & Legal
+// ============================================================
+
+model AppConfig {
+  id                      String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  platformScope           String   @default("ALL") @map("platform_scope") @db.VarChar(16)
+  locale                  String   @default("*") @db.VarChar(20)
+  minimumSupportedVersion String?  @map("minimum_supported_version") @db.VarChar(32)
+  maintenanceMode         Boolean  @default(false) @map("maintenance_mode")
+  guestPolicy             Json     @default("{}") @map("guest_policy") @db.JsonB
+  legalUrls               Json     @default("{}") @map("legal_urls") @db.JsonB
+  revision                Int      @default(1)
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([platformScope, locale])
+  @@map("app_config")
+}
+
+model FeatureFlag {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key               String   @unique @db.VarChar(100)
+  description       String?  @db.Text
+  enabled           Boolean  @default(false)
+  rolloutPercentage Decimal? @map("rollout_percentage") @db.Decimal(5, 2)
+  targeting         Json     @default("{}") @db.JsonB
+  revision          Int      @default(1)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([enabled])
+  @@map("feature_flags")
+}
+
+model Language {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String    @db.VarChar(16)
+  name         String    @db.VarChar(120)
+  nativeName   String?   @map("native_name") @db.VarChar(120)
+  displayOrder Int       @default(0) @map("display_order")
+  isActive     Boolean   @default(true) @map("is_active")
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
+  revision     Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sourceBooks  Book[]    @relation("BookSourceLanguage")
+  readingBooks Book[]    @relation("BookReadingLanguage")
+
+  @@index([isActive, displayOrder])
+  @@map("languages")
+}
+
+model LegalDocument {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentType     String    @map("document_type") @db.VarChar(32)
+  locale           String    @default("en") @db.VarChar(20)
+  version          String    @db.VarChar(64)
+  status           String    @default("DRAFT") @db.VarChar(32)
+  effectiveAt      DateTime? @map("effective_at") @db.Timestamptz(6)
+  content          String?   @db.Text
+  contentUrl       String?   @map("content_url") @db.Text
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(6)
+  archivedAt       DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdByStaffId String?   @map("created_by_staff_id") @db.Uuid
+  revision         Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByStaff StaffProfile?      @relation("LegalDocumentCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  consents       UserLegalConsent[]
+
+  @@unique([documentType, locale, version])
+  @@map("legal_documents")
+}
+
+model UserLegalConsent {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String   @map("user_id") @db.Uuid
+  legalDocumentId      String   @map("legal_document_id") @db.Uuid
+  documentTypeSnapshot String   @map("document_type_snapshot") @db.VarChar(32)
+  versionSnapshot      String   @map("version_snapshot") @db.VarChar(64)
+  acceptedAt           DateTime @default(now()) @map("accepted_at") @db.Timestamptz(6)
+  source               String   @default("APP") @db.VarChar(32)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  legalDocument LegalDocument @relation(fields: [legalDocumentId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, legalDocumentId])
+  @@index([userId, documentTypeSnapshot, acceptedAt(sort: Desc)])
+  @@map("user_legal_consents")
+}
+
+// ============================================================
+// 04. Catalog, People, Taxonomy & Publishing Metadata
+// Catalog foundation
+// ============================================================
+
+model Publisher {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name              String    @db.VarChar(200)
+  normalizedName    String    @map("normalized_name") @db.VarChar(200)
+  slug              String    @unique @db.VarChar(220)
+  isImprint         Boolean   @default(false) @map("is_imprint")
+  parentPublisherId String?   @map("parent_publisher_id") @db.Uuid
+  description       String?   @db.Text
+  website           String?   @db.Text
+  isActive          Boolean   @default(true) @map("is_active")
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(6)
+  revision          Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  parentPublisher Publisher?  @relation("PublisherHierarchy", fields: [parentPublisherId], references: [id], onDelete: Restrict)
+  imprints        Publisher[] @relation("PublisherHierarchy")
+  books           Book[]
+
+  @@index([normalizedName])
+  @@index([isActive])
+  @@map("publishers")
+}
+
+model Author {
+  id                   String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String                   @db.VarChar(200)
+  normalizedName       String                   @map("normalized_name") @db.VarChar(200)
+  sortName             String?                  @map("sort_name") @db.VarChar(200)
+  slug                 String                   @unique @db.VarChar(220)
+  bio                  String?                  @db.Text
+  website              String?                  @db.Text
+  isActive             Boolean                  @default(true) @map("is_active")
+  archivedAt           DateTime?                @map("archived_at") @db.Timestamptz(6)
+  searchTextNormalized String                   @default("") @map("search_text_normalized") @db.Text
+  searchVector         Unsupported("tsvector")? @map("search_vector")
+  revision             Int                      @default(1)
+  createdAt            DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  books                BookAuthor[]
+
+  @@index([normalizedName])
+  @@index([isActive])
+  @@index([searchTextNormalized(ops: raw("gin_trgm_ops"))], type: Gin, map: "authors_search_text_normalized_trgm_idx")
+  @@index([searchVector(ops: raw("tsvector_ops"))], type: Gin, map: "authors_search_vector_gin_idx")
+  @@map("authors")
+}
+
+model Translator {
+  id                   String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String                   @db.VarChar(200)
+  normalizedName       String                   @map("normalized_name") @db.VarChar(200)
+  sortName             String?                  @map("sort_name") @db.VarChar(200)
+  slug                 String                   @unique @db.VarChar(220)
+  bio                  String?                  @db.Text
+  website              String?                  @db.Text
+  isActive             Boolean                  @default(true) @map("is_active")
+  archivedAt           DateTime?                @map("archived_at") @db.Timestamptz(6)
+  searchTextNormalized String                   @default("") @map("search_text_normalized") @db.Text
+  searchVector         Unsupported("tsvector")? @map("search_vector")
+  revision             Int                      @default(1)
+  createdAt            DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  books                BookTranslator[]
+
+  @@index([normalizedName])
+  @@index([isActive])
+  @@index([searchTextNormalized(ops: raw("gin_trgm_ops"))], type: Gin, map: "translators_search_text_normalized_trgm_idx")
+  @@index([searchVector(ops: raw("tsvector_ops"))], type: Gin, map: "translators_search_vector_gin_idx")
+  @@map("translators")
+}
+
+model Genre {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String      @db.VarChar(120)
+  normalizedName String      @unique @map("normalized_name") @db.VarChar(120)
+  slug           String      @unique @db.VarChar(140)
+  description    String?     @db.Text
+  displayOrder   Int         @default(0) @map("display_order")
+  isActive       Boolean     @default(true) @map("is_active")
+  archivedAt     DateTime?   @map("archived_at") @db.Timestamptz(6)
+  revision       Int         @default(1)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  books          BookGenre[]
+
+  userPreferences UserGenrePreference[] @relation("GenreUserPreferences")
+  metrics         GenreMetric[]         @relation("GenreMetrics")
+
+  @@index([isActive, displayOrder])
+  @@map("genres")
+}
+
+model Theme {
+  id             String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String      @db.VarChar(120)
+  normalizedName String      @unique @map("normalized_name") @db.VarChar(120)
+  slug           String      @unique @db.VarChar(140)
+  description    String?     @db.Text
+  displayOrder   Int         @default(0) @map("display_order")
+  isActive       Boolean     @default(true) @map("is_active")
+  archivedAt     DateTime?   @map("archived_at") @db.Timestamptz(6)
+  revision       Int         @default(1)
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  books          BookTheme[]
+
+  userPreferences UserThemePreference[] @relation("ThemeUserPreferences")
+
+  @@index([isActive, displayOrder])
+  @@map("themes")
+}
+
+model Mood {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String     @db.VarChar(120)
+  normalizedName String     @unique @map("normalized_name") @db.VarChar(120)
+  slug           String     @unique @db.VarChar(140)
+  description    String?    @db.Text
+  displayOrder   Int        @default(0) @map("display_order")
+  isActive       Boolean    @default(true) @map("is_active")
+  archivedAt     DateTime?  @map("archived_at") @db.Timestamptz(6)
+  revision       Int        @default(1)
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  books          BookMood[]
+
+  userPreferences UserMoodPreference[] @relation("MoodUserPreferences")
+
+  @@index([isActive, displayOrder])
+  @@map("moods")
+}
+
+model Series {
+  id             String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name           String       @db.VarChar(200)
+  normalizedName String       @map("normalized_name") @db.VarChar(200)
+  slug           String       @unique @db.VarChar(220)
+  description    String?      @db.Text
+  isActive       Boolean      @default(true) @map("is_active")
+  archivedAt     DateTime?    @map("archived_at") @db.Timestamptz(6)
+  revision       Int          @default(1)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  books          SeriesBook[]
+
+  @@index([normalizedName])
+  @@index([isActive])
+  @@map("series")
+}
+
+// ============================================================
+// Core Catalog Publication + Upload Assets
+// ============================================================
+
+model Upload {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdByStaffId  String    @map("created_by_staff_id") @db.Uuid
+  type              String    @db.VarChar(32)
+  fileName          String    @map("file_name") @db.Text
+  contentType       String    @map("content_type") @db.VarChar(150)
+  sizeBytes         BigInt    @map("size_bytes") @db.BigInt
+  checksumSha256    String?   @map("checksum_sha256") @db.Char(64)
+  s3Bucket          String    @map("s3_bucket") @db.Text
+  s3Key             String    @map("s3_key") @db.Text
+  presignExpiresAt  DateTime? @map("presign_expires_at") @db.Timestamptz(6)
+  multipartUploadId String?   @map("multipart_upload_id") @db.Text
+  etag              String?   @db.Text
+  status            String    @default("CREATED") @db.VarChar(32)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(6)
+  abortedAt         DateTime? @map("aborted_at") @db.Timestamptz(6)
+  revision          Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByStaff StaffProfile @relation("UploadCreatedBy", fields: [createdByStaffId], references: [id], onDelete: Restrict)
+
+  bookVersions BookVersion[] @relation("BookVersionSourceUpload")
+  bookFiles    BookFile[]    @relation("BookFileUpload")
+
+  validationResults ValidationResult[] @relation("ValidationResultUpload")
+
+  @@unique([s3Bucket, s3Key])
+  @@index([createdByStaffId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@index([presignExpiresAt])
+  @@map("uploads")
+}
+
+model Book {
+  id                      String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug                    String                   @unique @db.VarChar(240)
+  title                   String                   @db.VarChar(300)
+  titleNormalized         String                   @map("title_normalized") @db.VarChar(300)
+  originalTitle           String?                  @map("original_title") @db.VarChar(300)
+  subtitle                String?                  @db.VarChar(300)
+  description             String                   @db.Text
+  sourceLanguageId        String                   @map("source_language_id") @db.Uuid
+  readingLanguageId       String                   @map("reading_language_id") @db.Uuid
+  publisherId             String?                  @map("publisher_id") @db.Uuid
+  status                  String                   @default("DRAFT") @db.VarChar(32)
+  currentVersionId        String?                  @map("current_version_id") @db.Uuid
+  originalPublicationDate DateTime?                @map("original_publication_date") @db.Date
+  publishedAt             DateTime?                @map("published_at") @db.Timestamptz(6)
+  unpublishedAt           DateTime?                @map("unpublished_at") @db.Timestamptz(6)
+  archivedAt              DateTime?                @map("archived_at") @db.Timestamptz(6)
+  createdByStaffId        String?                  @map("created_by_staff_id") @db.Uuid
+  updatedByStaffId        String?                  @map("updated_by_staff_id") @db.Uuid
+  searchTextNormalized    String                   @default("") @map("search_text_normalized") @db.Text
+  searchVector            Unsupported("tsvector")? @map("search_vector")
+  revision                Int                      @default(1)
+  createdAt               DateTime                 @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime                 @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sourceLanguage  Language      @relation("BookSourceLanguage", fields: [sourceLanguageId], references: [id], onDelete: Restrict)
+  readingLanguage Language      @relation("BookReadingLanguage", fields: [readingLanguageId], references: [id], onDelete: Restrict)
+  publisher       Publisher?    @relation(fields: [publisherId], references: [id], onDelete: SetNull)
+  currentVersion  BookVersion?  @relation("BookCurrentVersion", fields: [currentVersionId], references: [id], onDelete: Restrict)
+  createdByStaff  StaffProfile? @relation("BookCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  updatedByStaff  StaffProfile? @relation("BookUpdatedBy", fields: [updatedByStaffId], references: [id], onDelete: SetNull)
+
+  versions          BookVersion[]    @relation("BookVersions")
+  files             BookFile[]
+  authors           BookAuthor[]
+  translators       BookTranslator[]
+  genres            BookGenre[]
+  themes            BookTheme[]
+  moods             BookMood[]
+  seriesMemberships SeriesBook[]
+
+  collectionMemberships  CollectionBook[]     @relation("CollectionBookBook")
+  homeSectionMemberships HomeSectionBook[]    @relation("HomeSectionBookBook")
+  previewSetting         PreviewSetting?      @relation("BookPreviewSetting")
+  libraryEntries         UserLibrary[]        @relation("BookLibraryEntries")
+  readingProgressEntries ReadingProgress[]    @relation("BookReadingProgress")
+  readingHistoryEntries  ReadingHistory[]     @relation("BookReadingHistory")
+  bookmarkEntries        Bookmark[]           @relation("BookBookmarks")
+  highlightEntries       Highlight[]          @relation("BookHighlights")
+  noteEntries            Note[]               @relation("BookNotes")
+  feedbackItems          Feedback[]           @relation("FeedbackBook")
+  publishingSchedules    PublishingSchedule[] @relation("PublishingScheduleBook")
+  notifications          Notification[]       @relation("NotificationBook")
+  metrics                BookMetric[]         @relation("BookMetrics")
+  feedbackMetrics        FeedbackMetric[]     @relation("FeedbackMetricBook")
+  entitlements           Entitlement[]        @relation("EntitlementBook")
+
+  @@index([status, publishedAt(sort: Desc)])
+  @@index([sourceLanguageId])
+  @@index([readingLanguageId])
+  @@index([publisherId])
+  @@index([searchTextNormalized(ops: raw("gin_trgm_ops"))], type: Gin, map: "books_search_text_normalized_trgm_idx")
+  @@index([searchVector(ops: raw("tsvector_ops"))], type: Gin, map: "books_search_vector_gin_idx")
+  @@index([titleNormalized(ops: raw("gin_trgm_ops"))], type: Gin, map: "books_title_normalized_trgm_idx")
+  @@map("books")
+}
+
+model BookVersion {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookId           String    @map("book_id") @db.Uuid
+  versionLabel     String    @map("version_label") @db.VarChar(64)
+  changelog        String?   @db.Text
+  status           String    @default("DRAFT") @db.VarChar(32)
+  sourceUploadId   String?   @map("source_upload_id") @db.Uuid
+  format           String    @default("EPUB3") @db.VarChar(32)
+  validationState  String    @default("PENDING") @map("validation_state") @db.VarChar(32)
+  activatedAt      DateTime? @map("activated_at") @db.Timestamptz(6)
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(6)
+  retiredAt        DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdByStaffId String?   @map("created_by_staff_id") @db.Uuid
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  book           Book          @relation("BookVersions", fields: [bookId], references: [id], onDelete: Restrict)
+  sourceUpload   Upload?       @relation("BookVersionSourceUpload", fields: [sourceUploadId], references: [id], onDelete: Restrict)
+  createdByStaff StaffProfile? @relation("BookVersionCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+
+  currentForBooks Book[]    @relation("BookCurrentVersion")
+  tocEntries      BookToc[]
+
+  files BookFile[]
+
+  previewSettings             PreviewSetting[]        @relation("PreviewSettingBookVersion")
+  readingProgressEntries      ReadingProgress[]       @relation("ReadingProgressBookVersion")
+  readingProgressRemapSources ReadingProgress[]       @relation("ReadingProgressRemappedFromVersion")
+  readingHistoryEntries       ReadingHistory[]        @relation("ReadingHistoryBookVersion")
+  bookmarkEntries             Bookmark[]              @relation("BookmarkBookVersion")
+  bookmarkRemapSources        Bookmark[]              @relation("BookmarkRemappedFromVersion")
+  highlightEntries            Highlight[]             @relation("HighlightBookVersion")
+  highlightRemapSources       Highlight[]             @relation("HighlightRemappedFromVersion")
+  noteEntries                 Note[]                  @relation("NoteBookVersion")
+  noteRemapSources            Note[]                  @relation("NoteRemappedFromVersion")
+  feedbackItems               Feedback[]              @relation("FeedbackBookVersion")
+  feedbackFixes               Feedback[]              @relation("FeedbackFixedInVersion")
+  feedbackHistoryFixes        FeedbackStatusHistory[] @relation("FeedbackHistoryFixedInVersion")
+  validationResults           ValidationResult[]      @relation("ValidationResultBookVersion")
+  publishingSchedules         PublishingSchedule[]    @relation("PublishingScheduleBookVersion")
+
+  @@unique([bookId, versionLabel])
+  @@index([bookId, status])
+  @@index([sourceUploadId])
+  @@map("book_versions")
+}
+
+model BookFile {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookId         String    @map("book_id") @db.Uuid
+  bookVersionId  String?   @map("book_version_id") @db.Uuid
+  uploadId       String?   @map("upload_id") @db.Uuid
+  role           String    @db.VarChar(32)
+  status         String    @default("ACTIVE") @db.VarChar(32)
+  isPrimary      Boolean   @default(false) @map("is_primary")
+  s3Bucket       String    @map("s3_bucket") @db.Text
+  s3Key          String    @map("s3_key") @db.Text
+  fileName       String    @map("file_name") @db.Text
+  contentType    String    @map("content_type") @db.VarChar(150)
+  sizeBytes      BigInt    @map("size_bytes") @db.BigInt
+  checksumSha256 String    @map("checksum_sha256") @db.Char(64)
+  retiredAt      DateTime? @map("retired_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book        Book         @relation(fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion BookVersion? @relation(fields: [bookVersionId], references: [id], onDelete: Restrict)
+  upload      Upload?      @relation("BookFileUpload", fields: [uploadId], references: [id], onDelete: Restrict)
+
+  previewSettingsAsSample PreviewSetting[] @relation("PreviewSettingSampleFile")
+
+  @@unique([s3Bucket, s3Key])
+  @@index([bookId, role, status])
+  @@index([bookVersionId, role, status])
+  @@map("book_files")
+}
+
+// ============================================================
+// Catalog TOC + Contributor/Taxonomy/Series Junctions
+// ============================================================
+
+model BookToc {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookVersionId    String   @map("book_version_id") @db.Uuid
+  parentId         String?  @map("parent_id") @db.Uuid
+  href             String   @db.Text
+  fragment         String?  @db.Text
+  title            String   @db.VarChar(300)
+  displayOrder     Int      @map("display_order")
+  depth            Int      @default(0)
+  mediaType        String?  @map("media_type") @db.VarChar(150)
+  progressionStart Decimal? @map("progression_start") @db.Decimal(8, 6)
+  progressionEnd   Decimal? @map("progression_end") @db.Decimal(8, 6)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  bookVersion BookVersion @relation(fields: [bookVersionId], references: [id], onDelete: Cascade)
+
+  parent   BookToc?  @relation("BookTocHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children BookToc[] @relation("BookTocHierarchy")
+
+  previewEntries       PreviewSettingTocEntry[] @relation("PreviewTocEntryBookToc")
+  readingProgressItems ReadingProgress[]        @relation("ReadingProgressChapterToc")
+
+  @@unique([bookVersionId, href, fragment], map: "book_toc_book_version_id_href_fragment_key")
+  @@index([bookVersionId, displayOrder])
+  @@index([parentId])
+  @@map("book_toc")
+}
+
+model BookAuthor {
+  bookId       String   @map("book_id") @db.Uuid
+  authorId     String   @map("author_id") @db.Uuid
+  role         String   @default("AUTHOR") @db.VarChar(64)
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book   Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  author Author @relation(fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@id([bookId, authorId])
+  @@index([authorId])
+  @@map("book_authors")
+}
+
+model BookTranslator {
+  bookId       String   @map("book_id") @db.Uuid
+  translatorId String   @map("translator_id") @db.Uuid
+  role         String   @default("TRANSLATOR") @db.VarChar(64)
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book       Book       @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  translator Translator @relation(fields: [translatorId], references: [id], onDelete: Restrict)
+
+  @@id([bookId, translatorId])
+  @@index([translatorId])
+  @@map("book_translators")
+}
+
+model BookGenre {
+  bookId    String   @map("book_id") @db.Uuid
+  genreId   String   @map("genre_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book  Book  @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  genre Genre @relation(fields: [genreId], references: [id], onDelete: Restrict)
+
+  @@id([bookId, genreId])
+  @@index([genreId])
+  @@map("book_genres")
+}
+
+model BookTheme {
+  bookId    String   @map("book_id") @db.Uuid
+  themeId   String   @map("theme_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book  Book  @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  theme Theme @relation(fields: [themeId], references: [id], onDelete: Restrict)
+
+  @@id([bookId, themeId])
+  @@index([themeId])
+  @@map("book_themes")
+}
+
+model BookMood {
+  bookId    String   @map("book_id") @db.Uuid
+  moodId    String   @map("mood_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book Book @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  mood Mood @relation(fields: [moodId], references: [id], onDelete: Restrict)
+
+  @@id([bookId, moodId])
+  @@index([moodId])
+  @@map("book_moods")
+}
+
+model SeriesBook {
+  seriesId    String   @map("series_id") @db.Uuid
+  bookId      String   @map("book_id") @db.Uuid
+  position    Decimal? @db.Decimal(10, 2)
+  volumeLabel String?  @map("volume_label") @db.VarChar(100)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  series Series @relation(fields: [seriesId], references: [id], onDelete: Restrict)
+  book   Book   @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@id([seriesId, bookId])
+  @@index([bookId])
+  @@index([seriesId, position])
+  @@map("series_books")
+}
+
+// ============================================================
+// 03. User Preferences & Reader Settings
+// ============================================================
+
+model UserGenrePreference {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  genreId        String   @map("genre_id") @db.Uuid
+  preferenceRank Int?     @map("preference_rank")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user  User  @relation("UserGenrePreferences", fields: [userId], references: [id], onDelete: Cascade)
+  genre Genre @relation("GenreUserPreferences", fields: [genreId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, genreId])
+  @@index([genreId])
+  @@map("user_genre_preferences")
+}
+
+model UserThemePreference {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  themeId        String   @map("theme_id") @db.Uuid
+  preferenceRank Int?     @map("preference_rank")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user  User  @relation("UserThemePreferences", fields: [userId], references: [id], onDelete: Cascade)
+  theme Theme @relation("ThemeUserPreferences", fields: [themeId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, themeId])
+  @@index([themeId])
+  @@map("user_theme_preferences")
+}
+
+model UserMoodPreference {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  moodId         String   @map("mood_id") @db.Uuid
+  preferenceRank Int?     @map("preference_rank")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation("UserMoodPreferences", fields: [userId], references: [id], onDelete: Cascade)
+  mood Mood @relation("MoodUserPreferences", fields: [moodId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, moodId])
+  @@index([moodId])
+  @@map("user_mood_preferences")
+}
+
+model UserReaderSetting {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  fontFamily       String?  @map("font_family") @db.VarChar(100)
+  fontSize         Decimal  @default(1.00) @map("font_size") @db.Decimal(5, 2)
+  lineHeight       Decimal  @default(1.50) @map("line_height") @db.Decimal(5, 2)
+  marginHorizontal Int      @default(16) @map("margin_horizontal")
+  marginVertical   Int      @default(16) @map("margin_vertical")
+  theme            String   @default("SYSTEM") @db.VarChar(32)
+  pagingMode       String   @default("PAGED") @map("paging_mode") @db.VarChar(32)
+  revision         Int      @default(1)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("UserReaderSetting", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_reader_settings")
+}
+
+model NotificationPreference {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  categoryCode String   @map("category_code") @db.VarChar(64)
+  enabled      Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("UserNotificationPreferences", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryCode])
+  @@index([categoryCode, enabled])
+  @@map("notification_preferences")
+}
+
+// ============================================================
+// 04. Catalog Curation, Home & Preview
+// ============================================================
+
+model Collection {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String    @db.VarChar(200)
+  slug             String    @unique @db.VarChar(220)
+  description      String?   @db.Text
+  status           String    @default("DRAFT") @db.VarChar(32)
+  displayOrder     Int       @default(0) @map("display_order")
+  publishedAt      DateTime? @map("published_at") @db.Timestamptz(6)
+  archivedAt       DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdByStaffId String?   @map("created_by_staff_id") @db.Uuid
+  revision         Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByStaff StaffProfile?    @relation("CollectionCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  books          CollectionBook[] @relation("CollectionBookCollection")
+  homeSections   HomeSection[]    @relation("HomeSectionCollection")
+
+  @@index([status, displayOrder])
+  @@map("collections")
+}
+
+model CollectionBook {
+  collectionId String   @map("collection_id") @db.Uuid
+  bookId       String   @map("book_id") @db.Uuid
+  displayOrder Int      @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  collection Collection @relation("CollectionBookCollection", fields: [collectionId], references: [id], onDelete: Cascade)
+  book       Book       @relation("CollectionBookBook", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@id([collectionId, bookId])
+  @@unique([collectionId, displayOrder], map: "collection_books_collection_id_display_order_key")
+  @@index([bookId])
+  @@map("collection_books")
+}
+
+model HomeSection {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key              String    @unique @db.VarChar(100)
+  title            String    @db.VarChar(200)
+  type             String    @db.VarChar(50)
+  collectionId     String?   @map("collection_id") @db.Uuid
+  locale           String    @default("*") @db.VarChar(20)
+  status           String    @default("INACTIVE") @db.VarChar(32)
+  visibility       String    @default("PUBLIC") @db.VarChar(32)
+  displayOrder     Int       @default(0) @map("display_order")
+  config           Json      @default("{}") @db.JsonB
+  activatedAt      DateTime? @map("activated_at") @db.Timestamptz(6)
+  deactivatedAt    DateTime? @map("deactivated_at") @db.Timestamptz(6)
+  createdByStaffId String?   @map("created_by_staff_id") @db.Uuid
+  revision         Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  collection     Collection?       @relation("HomeSectionCollection", fields: [collectionId], references: [id], onDelete: Restrict)
+  createdByStaff StaffProfile?     @relation("HomeSectionCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  books          HomeSectionBook[] @relation("HomeSectionBookSection")
+
+  @@index([status, locale, displayOrder])
+  @@index([collectionId])
+  @@map("home_sections")
+}
+
+model HomeSectionBook {
+  homeSectionId String   @map("home_section_id") @db.Uuid
+  bookId        String   @map("book_id") @db.Uuid
+  displayOrder  Int      @map("display_order")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  homeSection HomeSection @relation("HomeSectionBookSection", fields: [homeSectionId], references: [id], onDelete: Cascade)
+  book        Book        @relation("HomeSectionBookBook", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@id([homeSectionId, bookId])
+  @@unique([homeSectionId, displayOrder], map: "home_section_books_home_section_id_display_order_key")
+  @@index([bookId])
+  @@map("home_section_books")
+}
+
+model PreviewSetting {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookId            String    @unique @map("book_id") @db.Uuid
+  bookVersionId     String?   @map("book_version_id") @db.Uuid
+  enabled           Boolean   @default(false)
+  mode              String    @default("PERCENTAGE") @db.VarChar(32)
+  percentage        Decimal?  @db.Decimal(5, 2)
+  rangeStartLocator Json?     @map("range_start_locator") @db.JsonB
+  rangeEndLocator   Json?     @map("range_end_locator") @db.JsonB
+  sampleFileId      String?   @map("sample_file_id") @db.Uuid
+  needsRevalidation Boolean   @default(false) @map("needs_revalidation")
+  lastValidatedAt   DateTime? @map("last_validated_at") @db.Timestamptz(6)
+  updatedByStaffId  String?   @map("updated_by_staff_id") @db.Uuid
+  revision          Int       @default(1)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  book           Book                     @relation("BookPreviewSetting", fields: [bookId], references: [id], onDelete: Cascade)
+  bookVersion    BookVersion?             @relation("PreviewSettingBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  sampleFile     BookFile?                @relation("PreviewSettingSampleFile", fields: [sampleFileId], references: [id], onDelete: SetNull)
+  updatedByStaff StaffProfile?            @relation("PreviewSettingUpdatedBy", fields: [updatedByStaffId], references: [id], onDelete: SetNull)
+  tocEntries     PreviewSettingTocEntry[] @relation("PreviewSettingTocEntries")
+
+  @@index([bookVersionId])
+  @@map("preview_settings")
+}
+
+model PreviewSettingTocEntry {
+  previewSettingId String   @map("preview_setting_id") @db.Uuid
+  bookTocId        String   @map("book_toc_id") @db.Uuid
+  displayOrder     Int      @default(0) @map("display_order")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  previewSetting PreviewSetting @relation("PreviewSettingTocEntries", fields: [previewSettingId], references: [id], onDelete: Cascade)
+  bookToc        BookToc        @relation("PreviewTocEntryBookToc", fields: [bookTocId], references: [id], onDelete: Restrict)
+
+  @@id([previewSettingId, bookTocId])
+  @@index([bookTocId])
+  @@map("preview_setting_toc_entries")
+}
+
+// ============================================================
+// 05. Reader Library, Progress, History & Annotations
+// ============================================================
+
+model UserLibrary {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  bookId       String    @map("book_id") @db.Uuid
+  status       String    @default("SAVED") @db.VarChar(16)
+  savedAt      DateTime  @default(now()) @map("saved_at") @db.Timestamptz(6)
+  startedAt    DateTime? @map("started_at") @db.Timestamptz(6)
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz(6)
+  lastOpenedAt DateTime? @map("last_opened_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("UserLibraryEntries", fields: [userId], references: [id], onDelete: Cascade)
+  book Book @relation("BookLibraryEntries", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, bookId])
+  @@index([userId, status, updatedAt(sort: Desc)])
+  @@index([bookId])
+  @@map("user_library")
+}
+
+model ReadingProgress {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  bookId                String    @map("book_id") @db.Uuid
+  bookVersionId         String    @map("book_version_id") @db.Uuid
+  locator               Json      @db.JsonB
+  percentage            Decimal   @db.Decimal(5, 2)
+  chapterTocId          String?   @map("chapter_toc_id") @db.Uuid
+  clientUpdatedAt       DateTime  @map("client_updated_at") @db.Timestamptz(6)
+  locatorStale          Boolean   @default(false) @map("locator_stale")
+  remappedFromVersionId String?   @map("remapped_from_version_id") @db.Uuid
+  remappedAt            DateTime? @map("remapped_at") @db.Timestamptz(6)
+  lastReadAt            DateTime  @default(now()) @map("last_read_at") @db.Timestamptz(6)
+  completedAt           DateTime? @map("completed_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                User         @relation("UserReadingProgress", fields: [userId], references: [id], onDelete: Cascade)
+  book                Book         @relation("BookReadingProgress", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion         BookVersion  @relation("ReadingProgressBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  chapterToc          BookToc?     @relation("ReadingProgressChapterToc", fields: [chapterTocId], references: [id], onDelete: SetNull)
+  remappedFromVersion BookVersion? @relation("ReadingProgressRemappedFromVersion", fields: [remappedFromVersionId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, bookId])
+  @@index([userId, updatedAt(sort: Desc)])
+  @@index([bookId])
+  @@map("reading_progress")
+}
+
+model ReadingHistory {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  bookId        String    @map("book_id") @db.Uuid
+  bookVersionId String?   @map("book_version_id") @db.Uuid
+  firstOpenedAt DateTime  @default(now()) @map("first_opened_at") @db.Timestamptz(6)
+  lastOpenedAt  DateTime  @default(now()) @map("last_opened_at") @db.Timestamptz(6)
+  completedAt   DateTime? @map("completed_at") @db.Timestamptz(6)
+  openCount     Int       @default(1) @map("open_count")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user        User         @relation("UserReadingHistory", fields: [userId], references: [id], onDelete: Cascade)
+  book        Book         @relation("BookReadingHistory", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion BookVersion? @relation("ReadingHistoryBookVersion", fields: [bookVersionId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, bookId])
+  @@index([userId, lastOpenedAt(sort: Desc)])
+  @@map("reading_history")
+}
+
+model Bookmark {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  bookId                String    @map("book_id") @db.Uuid
+  bookVersionId         String    @map("book_version_id") @db.Uuid
+  locator               Json      @db.JsonB
+  label                 String?   @db.VarChar(300)
+  locatorStale          Boolean   @default(false) @map("locator_stale")
+  remappedFromVersionId String?   @map("remapped_from_version_id") @db.Uuid
+  remappedAt            DateTime? @map("remapped_at") @db.Timestamptz(6)
+  locatorHash           String    @map("locator_hash") @db.Char(64)
+  revision              Int       @default(1)
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                User         @relation("UserBookmarks", fields: [userId], references: [id], onDelete: Cascade)
+  book                Book         @relation("BookBookmarks", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion         BookVersion  @relation("BookmarkBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  remappedFromVersion BookVersion? @relation("BookmarkRemappedFromVersion", fields: [remappedFromVersionId], references: [id], onDelete: Restrict)
+
+  @@index([userId, bookId, createdAt])
+  @@index([userId, updatedAt])
+  @@index([bookVersionId])
+  @@map("bookmarks")
+}
+
+model Highlight {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  bookId                String    @map("book_id") @db.Uuid
+  bookVersionId         String    @map("book_version_id") @db.Uuid
+  locator               Json      @db.JsonB
+  selectedText          String    @map("selected_text") @db.Text
+  style                 String?   @db.VarChar(32)
+  locatorStale          Boolean   @default(false) @map("locator_stale")
+  remappedFromVersionId String?   @map("remapped_from_version_id") @db.Uuid
+  remappedAt            DateTime? @map("remapped_at") @db.Timestamptz(6)
+  locatorHash           String    @map("locator_hash") @db.Char(64)
+  revision              Int       @default(1)
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                User         @relation("UserHighlights", fields: [userId], references: [id], onDelete: Cascade)
+  book                Book         @relation("BookHighlights", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion         BookVersion  @relation("HighlightBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  remappedFromVersion BookVersion? @relation("HighlightRemappedFromVersion", fields: [remappedFromVersionId], references: [id], onDelete: Restrict)
+  notes               Note[]       @relation("NoteHighlight")
+
+  @@index([userId, bookId, createdAt])
+  @@index([userId, updatedAt])
+  @@index([bookVersionId])
+  @@map("highlights")
+}
+
+model Note {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                String    @map("user_id") @db.Uuid
+  bookId                String    @map("book_id") @db.Uuid
+  bookVersionId         String    @map("book_version_id") @db.Uuid
+  highlightId           String?   @map("highlight_id") @db.Uuid
+  locator               Json      @db.JsonB
+  text                  String    @db.Text
+  locatorStale          Boolean   @default(false) @map("locator_stale")
+  remappedFromVersionId String?   @map("remapped_from_version_id") @db.Uuid
+  remappedAt            DateTime? @map("remapped_at") @db.Timestamptz(6)
+  revision              Int       @default(1)
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                User         @relation("UserNotes", fields: [userId], references: [id], onDelete: Cascade)
+  book                Book         @relation("BookNotes", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion         BookVersion  @relation("NoteBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  highlight           Highlight?   @relation("NoteHighlight", fields: [highlightId], references: [id], onDelete: SetNull)
+  remappedFromVersion BookVersion? @relation("NoteRemappedFromVersion", fields: [remappedFromVersionId], references: [id], onDelete: Restrict)
+
+  @@index([userId, bookId, createdAt])
+  @@index([userId, updatedAt])
+  @@index([highlightId])
+  @@map("notes")
+}
+
+// ============================================================
+// 06. Search Persistence & PostgreSQL Search Support
+// ============================================================
+
+model SearchHistory {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  query           String   @db.VarChar(300)
+  normalizedQuery String   @map("normalized_query") @db.VarChar(300)
+  resultType      String   @default("ALL") @map("result_type") @db.VarChar(32)
+  filters         Json     @default("{}") @db.JsonB
+  searchCount     Int      @default(1) @map("search_count")
+  lastSearchedAt  DateTime @default(now()) @map("last_searched_at") @db.Timestamptz(6)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation("UserSearchHistory", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, normalizedQuery, resultType])
+  @@index([userId, lastSearchedAt(sort: Desc)])
+  @@map("search_history")
+}
+
+// ============================================================
+// 07. Translation Feedback & Editorial Correction Workflow
+// ============================================================
+
+model FeedbackCategory {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code         String    @unique @db.VarChar(64)
+  label        String    @db.VarChar(160)
+  description  String?   @db.Text
+  displayOrder Int       @default(0) @map("display_order")
+  isActive     Boolean   @default(true) @map("is_active")
+  archivedAt   DateTime? @map("archived_at") @db.Timestamptz(6)
+  revision     Int       @default(1)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  feedbackItems Feedback[] @relation("FeedbackCategoryItems")
+
+  @@index([isActive, displayOrder])
+  @@map("feedback_categories")
+}
+
+model Feedback {
+  id                  String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId              String    @map("user_id") @db.Uuid
+  bookId              String    @map("book_id") @db.Uuid
+  bookVersionId       String    @map("book_version_id") @db.Uuid
+  categoryId          String    @map("category_id") @db.Uuid
+  status              String    @default("SUBMITTED") @db.VarChar(32)
+  locator             Json      @db.JsonB
+  selectedText        String    @map("selected_text") @db.Text
+  comment             String?   @db.Text
+  suggestedCorrection String?   @map("suggested_correction") @db.Text
+  resolutionNote      String?   @map("resolution_note") @db.Text
+  fixedInVersionId    String?   @map("fixed_in_version_id") @db.Uuid
+  submittedAt         DateTime  @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  withdrawnAt         DateTime? @map("withdrawn_at") @db.Timestamptz(6)
+  resolvedAt          DateTime? @map("resolved_at") @db.Timestamptz(6)
+  revision            Int       @default(1)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user           User                    @relation("FeedbackSubmittedByUser", fields: [userId], references: [id], onDelete: Restrict)
+  book           Book                    @relation("FeedbackBook", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion    BookVersion             @relation("FeedbackBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  category       FeedbackCategory        @relation("FeedbackCategoryItems", fields: [categoryId], references: [id], onDelete: Restrict)
+  fixedInVersion BookVersion?            @relation("FeedbackFixedInVersion", fields: [fixedInVersionId], references: [id], onDelete: Restrict)
+  statusHistory  FeedbackStatusHistory[] @relation("FeedbackStatusHistoryItems")
+  assignments    FeedbackAssignment[]    @relation("FeedbackAssignments")
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@index([bookId, bookVersionId, status])
+  @@index([categoryId, status])
+  @@map("feedback")
+}
+
+model FeedbackStatusHistory {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  feedbackId          String   @map("feedback_id") @db.Uuid
+  fromStatus          String?  @map("from_status") @db.VarChar(32)
+  toStatus            String   @map("to_status") @db.VarChar(32)
+  actorType           String   @map("actor_type") @db.VarChar(16)
+  actorUserId         String?  @map("actor_user_id") @db.Uuid
+  actorStaffProfileId String?  @map("actor_staff_profile_id") @db.Uuid
+  note                String?  @db.Text
+  reason              String?  @db.Text
+  fixedInVersionId    String?  @map("fixed_in_version_id") @db.Uuid
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  feedback       Feedback      @relation("FeedbackStatusHistoryItems", fields: [feedbackId], references: [id], onDelete: Restrict)
+  actorUser      User?         @relation("FeedbackStatusActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorStaff     StaffProfile? @relation("FeedbackStatusActorStaff", fields: [actorStaffProfileId], references: [id], onDelete: SetNull)
+  fixedInVersion BookVersion?  @relation("FeedbackHistoryFixedInVersion", fields: [fixedInVersionId], references: [id], onDelete: Restrict)
+
+  @@index([feedbackId, createdAt])
+  @@index([toStatus, createdAt])
+  @@map("feedback_status_history")
+}
+
+model FeedbackAssignment {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  feedbackId        String    @map("feedback_id") @db.Uuid
+  assignedToStaffId String    @map("assigned_to_staff_id") @db.Uuid
+  assignedByStaffId String?   @map("assigned_by_staff_id") @db.Uuid
+  assignedAt        DateTime  @default(now()) @map("assigned_at") @db.Timestamptz(6)
+  unassignedAt      DateTime? @map("unassigned_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  feedback        Feedback      @relation("FeedbackAssignments", fields: [feedbackId], references: [id], onDelete: Restrict)
+  assignedToStaff StaffProfile  @relation("FeedbackAssignedToStaff", fields: [assignedToStaffId], references: [id], onDelete: Restrict)
+  assignedByStaff StaffProfile? @relation("FeedbackAssignedByStaff", fields: [assignedByStaffId], references: [id], onDelete: SetNull)
+
+  @@index([feedbackId, assignedAt(sort: Desc)])
+  @@index([assignedToStaffId, unassignedAt])
+  @@map("feedback_assignments")
+}
+
+// ============================================================
+// 09. Audit & Workflow Governance
+// ============================================================
+
+model AuditLog {
+  id                  String   @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorType           String   @map("actor_type") @db.VarChar(16)
+  actorUserId         String?  @map("actor_user_id") @db.Uuid
+  actorStaffProfileId String?  @map("actor_staff_profile_id") @db.Uuid
+  action              String   @db.VarChar(160)
+  resourceType        String   @map("resource_type") @db.VarChar(100)
+  resourceId          String?  @map("resource_id") @db.Uuid
+  outcome             String   @default("SUCCESS") @db.VarChar(32)
+  requestId           String?  @map("request_id") @db.VarChar(100)
+  beforeData          Json?    @map("before_data") @db.JsonB
+  afterData           Json?    @map("after_data") @db.JsonB
+  metadata            Json     @default("{}") @db.JsonB
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actorUser  User?         @relation("AuditActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorStaff StaffProfile? @relation("AuditActorStaff", fields: [actorStaffProfileId], references: [id], onDelete: SetNull)
+
+  @@id([createdAt, id])
+  @@index([id])
+  @@index([actorStaffProfileId, createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([resourceType, resourceId, createdAt(sort: Desc)])
+  @@index([action, createdAt(sort: Desc)])
+  @@index([requestId])
+  @@map("audit_logs")
+}
+
+model WorkflowHistory {
+  id                  String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  resourceType        String   @map("resource_type") @db.VarChar(100)
+  resourceId          String   @map("resource_id") @db.Uuid
+  workflowType        String   @map("workflow_type") @db.VarChar(64)
+  fromStatus          String?  @map("from_status") @db.VarChar(32)
+  toStatus            String   @map("to_status") @db.VarChar(32)
+  actorStaffProfileId String?  @map("actor_staff_profile_id") @db.Uuid
+  actorUserId         String?  @map("actor_user_id") @db.Uuid
+  note                String?  @db.Text
+  reason              String?  @db.Text
+  requestId           String?  @map("request_id") @db.VarChar(100)
+  createdAt           DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actorStaff StaffProfile? @relation("WorkflowActorStaff", fields: [actorStaffProfileId], references: [id], onDelete: SetNull)
+  actorUser  User?         @relation("WorkflowActorUser", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([resourceType, resourceId, createdAt])
+  @@index([toStatus, createdAt])
+  @@map("workflow_history")
+}
+
+// ============================================================
+// 10. Validation, Jobs, Idempotency & Event Reliability
+// ============================================================
+
+model ValidationResult {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  processingJobId  String?  @map("processing_job_id") @db.Uuid
+  uploadId         String?  @map("upload_id") @db.Uuid
+  bookVersionId    String?  @map("book_version_id") @db.Uuid
+  validator        String   @db.VarChar(32)
+  validatorVersion String?  @map("validator_version") @db.VarChar(100)
+  status           String   @db.VarChar(16)
+  severity         String?  @db.VarChar(16)
+  code             String?  @db.VarChar(100)
+  message          String?  @db.Text
+  location         String?  @db.Text
+  details          Json     @default("{}") @db.JsonB
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  processingJob ProcessingJob? @relation("ValidationResultProcessingJob", fields: [processingJobId], references: [id], onDelete: SetNull)
+  upload        Upload?        @relation("ValidationResultUpload", fields: [uploadId], references: [id], onDelete: SetNull)
+  bookVersion   BookVersion?   @relation("ValidationResultBookVersion", fields: [bookVersionId], references: [id], onDelete: SetNull)
+
+  @@index([processingJobId])
+  @@index([bookVersionId, validator, status])
+  @@index([uploadId, validator, status])
+  @@map("validation_results")
+}
+
+model ProcessingJob {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  jobType            String    @map("job_type") @db.VarChar(80)
+  status             String    @default("QUEUED") @db.VarChar(32)
+  resourceType       String?   @map("resource_type") @db.VarChar(100)
+  resourceId         String?   @map("resource_id") @db.Uuid
+  requestedByUserId  String?   @map("requested_by_user_id") @db.Uuid
+  requestedByStaffId String?   @map("requested_by_staff_id") @db.Uuid
+  payload            Json      @default("{}") @db.JsonB
+  result             Json?     @db.JsonB
+  errorCode          String?   @map("error_code") @db.VarChar(100)
+  errorMessage       String?   @map("error_message") @db.Text
+  attemptCount       Int       @default(0) @map("attempt_count")
+  maxAttempts        Int       @default(3) @map("max_attempts")
+  dedupeKey          String?   @map("dedupe_key") @db.VarChar(200)
+  availableAt        DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedBy           String?   @map("locked_by") @db.VarChar(120)
+  lockedAt           DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockExpiresAt      DateTime? @map("lock_expires_at") @db.Timestamptz(6)
+  heartbeatAt        DateTime? @map("heartbeat_at") @db.Timestamptz(6)
+  timeoutSeconds     Int       @default(900) @map("timeout_seconds")
+  startedAt          DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(6)
+  failedAt           DateTime? @map("failed_at") @db.Timestamptz(6)
+  parentJobId        String?   @map("parent_job_id") @db.Uuid
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  requestedByUser    User?                @relation("ProcessingJobRequestedByUser", fields: [requestedByUserId], references: [id], onDelete: SetNull)
+  requestedByStaff   StaffProfile?        @relation("ProcessingJobRequestedByStaff", fields: [requestedByStaffId], references: [id], onDelete: SetNull)
+  parentJob          ProcessingJob?       @relation("ProcessingJobHierarchy", fields: [parentJobId], references: [id], onDelete: SetNull)
+  childJobs          ProcessingJob[]      @relation("ProcessingJobHierarchy")
+  validationResults  ValidationResult[]   @relation("ValidationResultProcessingJob")
+  publishSchedules   PublishingSchedule[] @relation("PublishingSchedulePublishJob")
+  unpublishSchedules PublishingSchedule[] @relation("PublishingScheduleUnpublishJob")
+
+  @@index([status, availableAt])
+  @@index([jobType, status])
+  @@index([resourceType, resourceId])
+  @@index([lockExpiresAt])
+  @@index([createdAt(sort: Desc)])
+  @@map("processing_jobs")
+}
+
+model IdempotencyRecord {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  actorType      String    @map("actor_type") @db.VarChar(16)
+  actorId        String    @map("actor_id") @db.Uuid
+  method         String    @db.VarChar(12)
+  route          String    @db.VarChar(255)
+  idempotencyKey String    @map("idempotency_key") @db.VarChar(255)
+  requestHash    String    @map("request_hash") @db.Char(64)
+  status         String    @default("IN_PROGRESS") @db.VarChar(24)
+  responseStatus Int?      @map("response_status")
+  responseBody   Json?     @map("response_body") @db.JsonB
+  completedAt    DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt      DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([actorType, actorId, method, route, idempotencyKey])
+  @@index([expiresAt])
+  @@map("idempotency_records")
+}
+
+model OutboxEvent {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  aggregateType  String    @map("aggregate_type") @db.VarChar(100)
+  aggregateId    String    @map("aggregate_id") @db.Uuid
+  eventType      String    @map("event_type") @db.VarChar(120)
+  payload        Json      @db.JsonB
+  dedupeKey      String?   @map("dedupe_key") @db.VarChar(200)
+  status         String    @default("PENDING") @db.VarChar(24)
+  attemptCount   Int       @default(0) @map("attempt_count")
+  maxAttempts    Int       @default(10) @map("max_attempts")
+  availableAt    DateTime  @default(now()) @map("available_at") @db.Timestamptz(6)
+  lockedBy       String?   @map("locked_by") @db.VarChar(120)
+  lockedAt       DateTime? @map("locked_at") @db.Timestamptz(6)
+  lockExpiresAt  DateTime? @map("lock_expires_at") @db.Timestamptz(6)
+  heartbeatAt    DateTime? @map("heartbeat_at") @db.Timestamptz(6)
+  timeoutSeconds Int       @default(60) @map("timeout_seconds")
+  publishedAt    DateTime? @map("published_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error") @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([status, availableAt])
+  @@index([lockExpiresAt])
+  @@index([aggregateType, aggregateId])
+  @@map("outbox_events")
+}
+
+model PublishingSchedule {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  bookId           String    @map("book_id") @db.Uuid
+  bookVersionId    String?   @map("book_version_id") @db.Uuid
+  publishAt        DateTime  @map("publish_at") @db.Timestamptz(6)
+  unpublishAt      DateTime? @map("unpublish_at") @db.Timestamptz(6)
+  status           String    @default("SCHEDULED") @db.VarChar(32)
+  publishJobId     String?   @map("publish_job_id") @db.Uuid
+  unpublishJobId   String?   @map("unpublish_job_id") @db.Uuid
+  createdByStaffId String    @map("created_by_staff_id") @db.Uuid
+  cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  revision         Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  book           Book           @relation("PublishingScheduleBook", fields: [bookId], references: [id], onDelete: Restrict)
+  bookVersion    BookVersion?   @relation("PublishingScheduleBookVersion", fields: [bookVersionId], references: [id], onDelete: Restrict)
+  publishJob     ProcessingJob? @relation("PublishingSchedulePublishJob", fields: [publishJobId], references: [id], onDelete: SetNull)
+  unpublishJob   ProcessingJob? @relation("PublishingScheduleUnpublishJob", fields: [unpublishJobId], references: [id], onDelete: SetNull)
+  createdByStaff StaffProfile   @relation("PublishingScheduleCreatedBy", fields: [createdByStaffId], references: [id], onDelete: Restrict)
+
+  @@index([status, publishAt])
+  @@index([bookId, status])
+  @@map("publishing_schedules")
+}
+
+model ReportExport {
+  id                 String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  requestedByStaffId String    @map("requested_by_staff_id") @db.Uuid
+  reportType         String    @map("report_type") @db.VarChar(80)
+  filters            Json      @default("{}") @db.JsonB
+  format             String    @default("CSV") @db.VarChar(16)
+  status             String    @default("QUEUED") @db.VarChar(32)
+  s3Bucket           String?   @map("s3_bucket") @db.Text
+  s3Key              String?   @map("s3_key") @db.Text
+  sizeBytes          BigInt?   @map("size_bytes") @db.BigInt
+  checksumSha256     String?   @map("checksum_sha256") @db.Char(64)
+  requestedAt        DateTime  @default(now()) @map("requested_at") @db.Timestamptz(6)
+  startedAt          DateTime? @map("started_at") @db.Timestamptz(6)
+  completedAt        DateTime? @map("completed_at") @db.Timestamptz(6)
+  expiresAt          DateTime? @map("expires_at") @db.Timestamptz(6)
+  errorCode          String?   @map("error_code") @db.VarChar(100)
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  requestedByStaff StaffProfile @relation("ReportExportRequestedBy", fields: [requestedByStaffId], references: [id], onDelete: Restrict)
+
+  @@index([requestedByStaffId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@index([expiresAt])
+  @@map("report_exports")
+}
+
+// ============================================================
+// 11. Notifications, Inbox, Campaigns & Delivery
+// ============================================================
+
+model Notification {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  type             String   @db.VarChar(80)
+  categoryCode     String   @map("category_code") @db.VarChar(64)
+  title            String   @db.VarChar(180)
+  body             String   @db.Text
+  deepLink         String?  @map("deep_link") @db.Text
+  bookId           String?  @map("book_id") @db.Uuid
+  resourceType     String?  @map("resource_type") @db.VarChar(100)
+  resourceId       String?  @map("resource_id") @db.Uuid
+  metadata         Json     @default("{}") @db.JsonB
+  status           String   @default("ACTIVE") @db.VarChar(24)
+  createdByStaffId String?  @map("created_by_staff_id") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book              Book?                  @relation("NotificationBook", fields: [bookId], references: [id], onDelete: SetNull)
+  createdByStaff    StaffProfile?          @relation("NotificationCreatedBy", fields: [createdByStaffId], references: [id], onDelete: SetNull)
+  userNotifications UserNotification[]     @relation("NotificationInboxEntries")
+  deliveries        NotificationDelivery[] @relation("NotificationDeliveryNotification")
+
+  @@index([categoryCode, createdAt(sort: Desc)])
+  @@index([bookId, createdAt(sort: Desc)])
+  @@index([type, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model UserNotification {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  notificationId String    @map("notification_id") @db.Uuid
+  readAt         DateTime? @map("read_at") @db.Timestamptz(6)
+  dismissedAt    DateTime? @map("dismissed_at") @db.Timestamptz(6)
+  openedAt       DateTime? @map("opened_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user         User         @relation("UserInboxNotifications", fields: [userId], references: [id], onDelete: Cascade)
+  notification Notification @relation("NotificationInboxEntries", fields: [notificationId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, notificationId])
+  @@index([userId, dismissedAt, readAt, createdAt(sort: Desc)])
+  @@index([notificationId])
+  @@map("user_notifications")
+}
+
+model NotificationCampaign {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  categoryCode     String    @map("category_code") @db.VarChar(64)
+  title            String    @db.VarChar(180)
+  body             String    @db.Text
+  deepLink         String?   @map("deep_link") @db.Text
+  audience         Json      @db.JsonB
+  status           String    @default("DRAFT") @db.VarChar(32)
+  scheduledAt      DateTime? @map("scheduled_at") @db.Timestamptz(6)
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz(6)
+  cancelledAt      DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  createdByStaffId String    @map("created_by_staff_id") @db.Uuid
+  revision         Int       @default(1)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdByStaff StaffProfile           @relation("NotificationCampaignCreatedBy", fields: [createdByStaffId], references: [id], onDelete: Restrict)
+  deliveries     NotificationDelivery[] @relation("NotificationDeliveryCampaign")
+
+  @@index([categoryCode, status, scheduledAt])
+  @@index([status, scheduledAt])
+  @@index([createdAt(sort: Desc)])
+  @@map("notification_campaigns")
+}
+
+model NotificationDelivery {
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  notificationId    String?      @map("notification_id") @db.Uuid
+  campaignId        String?      @map("campaign_id") @db.Uuid
+  userId            String?      @map("user_id") @db.Uuid
+  deviceId          String       @map("device_id") @db.Uuid
+  provider          PushProvider @default(FCM)
+  providerMessageId String?      @map("provider_message_id") @db.Text
+  status            String       @default("QUEUED") @db.VarChar(32)
+  attemptNumber     Int          @default(1) @map("attempt_number")
+  queuedAt          DateTime     @default(now()) @map("queued_at") @db.Timestamptz(6)
+  sentAt            DateTime?    @map("sent_at") @db.Timestamptz(6)
+  deliveredAt       DateTime?    @map("delivered_at") @db.Timestamptz(6)
+  openedAt          DateTime?    @map("opened_at") @db.Timestamptz(6)
+  failedAt          DateTime?    @map("failed_at") @db.Timestamptz(6)
+  errorCode         String?      @map("error_code") @db.VarChar(100)
+  errorMessage      String?      @map("error_message") @db.Text
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  notification Notification?         @relation("NotificationDeliveryNotification", fields: [notificationId], references: [id], onDelete: SetNull)
+  campaign     NotificationCampaign? @relation("NotificationDeliveryCampaign", fields: [campaignId], references: [id], onDelete: SetNull)
+  user         User?                 @relation("NotificationDeliveryUser", fields: [userId], references: [id], onDelete: SetNull)
+  device       Device                @relation("NotificationDeliveryDevice", fields: [deviceId], references: [id], onDelete: Restrict)
+
+  @@index([campaignId, status])
+  @@index([deviceId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([providerMessageId])
+  @@map("notification_deliveries")
+}
+
+// ============================================================
+// 12. Privacy-Aware Analytics & Aggregates
+// ============================================================
+
+model AnalyticsEvent {
+  id                  String          @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  eventType           String          @map("event_type") @db.VarChar(80)
+  userId              String?         @map("user_id") @db.Uuid
+  installationKeyHash String?         @map("installation_key_hash") @db.Char(64)
+  bookId              String?         @map("book_id") @db.Uuid
+  occurredAt          DateTime?       @map("occurred_at") @db.Timestamptz(6)
+  receivedAt          DateTime        @default(now()) @map("received_at") @db.Timestamptz(6)
+  platform            DevicePlatform?
+  appVersion          String?         @map("app_version") @db.VarChar(50)
+  locale              String?         @db.VarChar(20)
+  properties          Json            @default("{}") @db.JsonB
+  createdAt           DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([receivedAt, id])
+  @@index([eventType, receivedAt])
+  @@index([bookId, receivedAt])
+  @@index([userId, receivedAt])
+  @@map("analytics_events")
+}
+
+model BookMetric {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metricDate           DateTime @map("metric_date") @db.Date
+  bookId               String   @map("book_id") @db.Uuid
+  detailViews          BigInt   @default(0) @map("detail_views") @db.BigInt
+  readerOpens          BigInt   @default(0) @map("reader_opens") @db.BigInt
+  completions          BigInt   @default(0) @db.BigInt
+  uniqueReaders        BigInt   @default(0) @map("unique_readers") @db.BigInt
+  saves                BigInt   @default(0) @db.BigInt
+  feedbackSubmissions  BigInt   @default(0) @map("feedback_submissions") @db.BigInt
+  avgCompletionPercent Decimal? @map("avg_completion_percent") @db.Decimal(5, 2)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  book Book @relation("BookMetrics", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@unique([metricDate, bookId], map: "book_metrics_metric_date_book_id_key")
+  @@index([bookId, metricDate(sort: Desc)])
+  @@index([metricDate, readerOpens(sort: Desc)])
+  @@map("book_metrics")
+}
+
+model GenreMetric {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metricDate    DateTime @map("metric_date") @db.Date
+  genreId       String   @map("genre_id") @db.Uuid
+  detailViews   BigInt   @default(0) @map("detail_views") @db.BigInt
+  readerOpens   BigInt   @default(0) @map("reader_opens") @db.BigInt
+  completions   BigInt   @default(0) @db.BigInt
+  uniqueReaders BigInt   @default(0) @map("unique_readers") @db.BigInt
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  genre Genre @relation("GenreMetrics", fields: [genreId], references: [id], onDelete: Restrict)
+
+  @@unique([metricDate, genreId])
+  @@index([genreId, metricDate(sort: Desc)])
+  @@map("genre_metrics")
+}
+
+model ReadingMetric {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metricDate           DateTime @unique @map("metric_date") @db.Date
+  readerOpens          BigInt   @default(0) @map("reader_opens") @db.BigInt
+  completions          BigInt   @default(0) @db.BigInt
+  uniqueReaders        BigInt   @default(0) @map("unique_readers") @db.BigInt
+  avgCompletionPercent Decimal? @map("avg_completion_percent") @db.Decimal(5, 2)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("reading_metrics")
+}
+
+model FeedbackMetric {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metricDate           DateTime @map("metric_date") @db.Date
+  bookId               String?  @map("book_id") @db.Uuid
+  submittedCount       BigInt   @default(0) @map("submitted_count") @db.BigInt
+  acceptedCount        BigInt   @default(0) @map("accepted_count") @db.BigInt
+  rejectedCount        BigInt   @default(0) @map("rejected_count") @db.BigInt
+  resolvedCount        BigInt   @default(0) @map("resolved_count") @db.BigInt
+  avgResolutionSeconds BigInt?  @map("avg_resolution_seconds") @db.BigInt
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  book Book? @relation("FeedbackMetricBook", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@unique([metricDate, bookId], map: "feedback_metrics_metric_date_book_id_key")
+  @@index([bookId, metricDate(sort: Desc)])
+  @@map("feedback_metrics")
+}
+
+model UserMetric {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  metricDate     DateTime @unique @map("metric_date") @db.Date
+  newUsers       BigInt   @default(0) @map("new_users") @db.BigInt
+  activeUsers    BigInt   @default(0) @map("active_users") @db.BigInt
+  returningUsers BigInt   @default(0) @map("returning_users") @db.BigInt
+  suspendedUsers BigInt   @default(0) @map("suspended_users") @db.BigInt
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("user_metrics")
+}
+
+model UserActivitySummary {
+  userId            String    @id @map("user_id") @db.Uuid
+  lastActiveAt      DateTime? @map("last_active_at") @db.Timestamptz(6)
+  lastReadAt        DateTime? @map("last_read_at") @db.Timestamptz(6)
+  booksSaved        Int       @default(0) @map("books_saved")
+  booksStarted      Int       @default(0) @map("books_started")
+  booksFinished     Int       @default(0) @map("books_finished")
+  feedbackSubmitted Int       @default(0) @map("feedback_submitted")
+  activeDays30d     Int       @default(0) @map("active_days_30d")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("UserActivitySummary", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([lastActiveAt(sort: Desc)])
+  @@map("user_activity_summary")
+}
+
+// ============================================================
+// 13. Future Commerce, Subscription & Entitlement Reservation
+// ============================================================
+
+model Plan {
+  id                   String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key                  String   @unique @db.VarChar(80)
+  name                 String   @db.VarChar(160)
+  description          String?  @db.Text
+  currency             String   @db.Char(3)
+  priceMinor           BigInt   @map("price_minor") @db.BigInt
+  billingInterval      String   @map("billing_interval") @db.VarChar(16)
+  billingIntervalCount Int      @default(1) @map("billing_interval_count")
+  status               String   @default("ACTIVE") @db.VarChar(24)
+  metadata             Json     @default("{}") @db.JsonB
+  revision             Int      @default(1)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subscriptions    Subscription[]    @relation("PlanSubscriptions")
+  checkoutSessions CheckoutSession[] @relation("PlanCheckoutSessions")
+
+  @@index([status])
+  @@map("plans")
+}
+
+model Subscription {
+  id                     String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId                 String    @map("user_id") @db.Uuid
+  planId                 String    @map("plan_id") @db.Uuid
+  provider               String    @db.VarChar(40)
+  providerSubscriptionId String    @unique @map("provider_subscription_id") @db.VarChar(255)
+  status                 String    @db.VarChar(32)
+  currentPeriodStart     DateTime? @map("current_period_start") @db.Timestamptz(6)
+  currentPeriodEnd       DateTime? @map("current_period_end") @db.Timestamptz(6)
+  cancelAtPeriodEnd      Boolean   @default(false) @map("cancel_at_period_end")
+  cancelledAt            DateTime? @map("cancelled_at") @db.Timestamptz(6)
+  endedAt                DateTime? @map("ended_at") @db.Timestamptz(6)
+  revision               Int       @default(1)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation("UserSubscriptions", fields: [userId], references: [id], onDelete: Restrict)
+  plan     Plan      @relation("PlanSubscriptions", fields: [planId], references: [id], onDelete: Restrict)
+  payments Payment[] @relation("SubscriptionPayments")
+
+  @@index([userId, status])
+  @@index([planId, status])
+  @@map("subscriptions")
+}
+
+model Entitlement {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  bookId     String?   @map("book_id") @db.Uuid
+  sourceType String    @map("source_type") @db.VarChar(32)
+  sourceId   String?   @map("source_id") @db.Uuid
+  accessType String    @default("FULL_READ") @map("access_type") @db.VarChar(32)
+  status     String    @default("ACTIVE") @db.VarChar(24)
+  startsAt   DateTime  @default(now()) @map("starts_at") @db.Timestamptz(6)
+  endsAt     DateTime? @map("ends_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User  @relation("UserEntitlements", fields: [userId], references: [id], onDelete: Cascade)
+  book Book? @relation("EntitlementBook", fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status, endsAt])
+  @@index([bookId, status])
+  @@map("entitlements")
+}
+
+model CheckoutSession {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  planId            String    @map("plan_id") @db.Uuid
+  provider          String    @db.VarChar(40)
+  providerSessionId String    @unique @map("provider_session_id") @db.VarChar(255)
+  status            String    @default("CREATED") @db.VarChar(24)
+  checkoutUrl       String?   @map("checkout_url") @db.Text
+  expiresAt         DateTime? @map("expires_at") @db.Timestamptz(6)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation("UserCheckoutSessions", fields: [userId], references: [id], onDelete: Restrict)
+  plan Plan @relation("PlanCheckoutSessions", fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("checkout_sessions")
+}
+
+model Payment {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  subscriptionId    String?   @map("subscription_id") @db.Uuid
+  provider          String    @db.VarChar(40)
+  providerPaymentId String    @unique @map("provider_payment_id") @db.VarChar(255)
+  amountMinor       BigInt    @map("amount_minor") @db.BigInt
+  currency          String    @db.Char(3)
+  status            String    @db.VarChar(24)
+  paidAt            DateTime? @map("paid_at") @db.Timestamptz(6)
+  refundedAt        DateTime? @map("refunded_at") @db.Timestamptz(6)
+  metadata          Json      @default("{}") @db.JsonB
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User          @relation("UserPayments", fields: [userId], references: [id], onDelete: Restrict)
+  subscription Subscription? @relation("SubscriptionPayments", fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([subscriptionId])
+  @@map("payments")
+}
+
+model PaymentEvent {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider          String    @db.VarChar(40)
+  providerEventId   String    @unique @map("provider_event_id") @db.VarChar(255)
+  eventType         String    @map("event_type") @db.VarChar(120)
+  signatureVerified Boolean   @default(false) @map("signature_verified")
+  processingStatus  String    @default("RECEIVED") @map("processing_status") @db.VarChar(24)
+  payload           Json      @db.JsonB
+  receivedAt        DateTime  @default(now()) @map("received_at") @db.Timestamptz(6)
+  processedAt       DateTime? @map("processed_at") @db.Timestamptz(6)
+  errorCode         String?   @map("error_code") @db.VarChar(100)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([processingStatus, receivedAt])
+  @@map("payment_events")
+}
+
+// ============================================================
+// Schema v1.1.1-rc2 implementation contract
+// ============================================================
+//
+// This file keeps the Blueprint v1.1 / ERD v1.1.2 physical model authoritative.
+// 83 physical tables are modeled here. PostgreSQL features that Prisma cannot
+// faithfully express are applied by reviewed migration SQL. Do not weaken them.
+//
+// CONFIRMED ERRATUM
+// E-01 feedback_metrics:
+//      Prisma declares UNIQUE(metric_date, book_id) so the logical key is visible
+//      to Prisma. The first migration MUST hand-edit that generated constraint to
+//      UNIQUE NULLS NOT DISTINCT (metric_date, book_id), preserving the exact
+//      constraint name feedback_metrics_metric_date_book_id_key. This guarantees
+//      one NULL=global bucket per metric_date on PostgreSQL 15+.
+//
+// IMPLEMENTATION EXCEPTIONS / MIGRATION-OWNED INVARIANTS
+// X-01 languages: UNIQUE(lower(code)) expression uniqueness (raw SQL).
+//
+// X-02 partial unique indexes — exact Blueprint predicates; ownership strategy
+//      (raw SQL vs Prisma 7.10 partialIndexes preview) remains pending scratch test S-01:
+//      01 users(normalized_email) WHERE normalized_email IS NOT NULL AND deleted_at IS NULL
+//      02 devices(push_token_hash) WHERE push_status='ACTIVE' AND push_token_hash IS NOT NULL
+//      03 account_deletion_requests(user_id) WHERE status IN ('REQUESTED','SCHEDULED','PROCESSING')
+//      04 role_assignments(staff_profile_id, role_id) WHERE revoked_at IS NULL
+//      05 staff_invitations(normalized_email) WHERE status='PENDING'
+//      06 staff_invitations(acceptance_token_hash) WHERE acceptance_token_hash IS NOT NULL
+//      07 legal_documents(document_type, locale) WHERE status='PUBLISHED' (when policy requires)
+//      08 feedback_assignments(feedback_id) WHERE unassigned_at IS NULL
+//      09 book_files(book_version_id, role) WHERE is_primary=true AND status='ACTIVE' AND book_version_id IS NOT NULL
+//      10 book_files(book_id, role) WHERE is_primary=true AND status='ACTIVE' AND book_version_id IS NULL
+//      11 bookmarks(user_id, book_version_id, locator_hash) WHERE deleted_at IS NULL
+//      12 highlights(user_id, book_version_id, locator_hash) WHERE deleted_at IS NULL
+//      13 processing_jobs(job_type, dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('QUEUED','RUNNING','RETRY_SCHEDULED')
+//      14 outbox_events(dedupe_key) WHERE dedupe_key IS NOT NULL
+//      15 publishing_schedules(book_id) WHERE status IN ('SCHEDULED','RUNNING')
+//
+// X-03 book_toc:
+//      Prisma declares UNIQUE(book_version_id, href, fragment) with the pinned name
+//      book_toc_book_version_id_href_fragment_key. The migration MUST replace it
+//      with UNIQUE NULLS NOT DISTINCT using that same name (PostgreSQL 15+).
+//
+// X-04 ordered curation constraints:
+//      Prisma owns the logical uniques via the declarations above. The migration
+//      MUST replace the generated unique indexes with table constraints using the
+//      same names and DEFERRABLE INITIALLY DEFERRED:
+//      - collection_books_collection_id_display_order_key
+//      - home_section_books_home_section_id_display_order_key
+//
+// X-05 audit_logs / analytics_events:
+//      Create as monthly RANGE-partitioned parent tables in the first migration;
+//      partition keys remain part of their composite primary keys.
+//
+// X-06 raw SQL only:
+//      CHECK constraints; preview-mode integrity; revision/range/non-negative checks;
+//      pg_trgm/search GIN indexes; tsvector maintenance triggers/functions;
+//      required extensions; notification-delivery source check; worker/outbox lease
+//      invariants where expressed by CHECK; ACTIVE SUPER_ADMIN transactional invariant.
+//
+// X-07 exact DDL semantics retained from Blueprint:
+//      outbox_events.dedupe_key and staff_invitations.acceptance_token_hash remain
+//      partial unique rules, not plain Prisma @unique, until S-01 decides ownership.
+//
+// MIGRATION-ORDER NOTE
+// - books.current_version_id stays a non-unique FK exactly as Blueprint v1.1 states.
+// - Add/validate its circular FK only after book_versions exists.
+//
+// DEFERRED DESIGN QUESTIONS (NOT rc2 blockers; Blueprint v1.2 discussion)
+// D-01 Same-book ownership invariant for books.current_version_id via composite FK.
+// D-02 Additional FK-column indexes as a post-freeze performance migration.
+// D-03 home_sections key scope, provider-ID scope, devices.installation_id scope.
+//
