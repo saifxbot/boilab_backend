@@ -211,11 +211,11 @@ export class AdminUploadsService {
             payload
           )
           VALUES (
-            'ASSET_VALIDATION', 'QUEUED', 'upload', $1, $2, $1, '{}'::jsonb
+            'ASSET_VALIDATION', 'QUEUED', 'upload', $1, $2, $3, '{}'::jsonb
           )
           RETURNING id
         `,
-        [uploadId, staff.staffProfileId],
+        [uploadId, staff.staffProfileId, uploadId],
       );
 
       const jobId = job.rows[0].id;
