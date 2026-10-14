@@ -93,6 +93,11 @@ export class StorageService {
     );
   }
 
+  /** The configured private bucket name (empty when storage is disabled). */
+  get privateBucket(): string {
+    return this.bucket;
+  }
+
   /**
    * Short-lived presigned S3 PUT URL for an admin upload. The caller is
    * responsible for key conventions (quarantine prefix) and MIME/size policy.
