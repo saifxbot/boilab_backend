@@ -115,6 +115,20 @@ export const envSchema = z.object({
     .optional()
     .default(''),
 
+  // CloudFront signed-URL key material. When all three CloudFront values
+  // are present, protected content is delivered via CloudFront signed URLs;
+  // otherwise the service falls back to short-lived S3 presigned GET URLs.
+  // The private key is PEM; literal "\n" escape sequences are normalized.
+  CLOUDFRONT_KEY_PAIR_ID: z
+    .string()
+    .optional()
+    .default(''),
+
+  CLOUDFRONT_PRIVATE_KEY: z
+    .string()
+    .optional()
+    .default(''),
+
   PRESIGNED_UPLOAD_TTL_SECONDS: z
     .coerce
     .number()
