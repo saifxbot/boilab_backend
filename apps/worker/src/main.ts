@@ -1,54 +1,88 @@
-import {
-  Logger,
-} from '@nestjs/common';
+import { Logger } from '@nestjs/common';
+import type { INestApplicationContext } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { AssetValidationService } from '@app/epub/asset-validation.service';
 import { PartitionMaintenanceService } from './maintenance/partition-maintenance.service';
 import { WorkerModule } from './worker.module';
 
 const bootstrapLogger = new Logger('WorkerBootstrap');
 
-const PARTITION_MAINTENANCE_COMMAND =
-  'partition-maintenance';
+const PARTITION_MAINTENANCE_COMMAND = 'partition-maintenance';
+const VALIDATE_ASSET_COMMAND = 'validate-asset';
+
+async function runPartitionMaintenance(
+  app: INestApplicationContext,
+): Promise<void> {
+  const config = app.get(ConfigService);
+
+  const configuredMonthsAhead = config.getOrThrow<number>(
+    'PARTITION_MAINTENANCE_MONTHS_AHEAD',
+  );
+
+  const rawMonthsAhead = process.argv[3];
+
+  const monthsAhead =
+    rawMonthsAhead === undefined
+      ? configuredMonthsAhead
+      : Number(rawMonthsAhead);
+
+  const service = app.get(PartitionMaintenanceService);
+  await service.run(monthsAhead);
+}
+
+async function runAssetValidation(
+  app: INestApplicationContext,
+): Promise<void> {
+  const uploadId = process.argv[3];
+
+  if (!uploadId) {
+    throw new Error(
+      `"${VALIDATE_ASSET_COMMAND}" requires an uploadId argument.`,
+    );
+  }
+
+  const service = app.get(AssetValidationService);
+  const outcome = await service.validateUpload(uploadId);
+
+  bootstrapLogger.log(
+    JSON.stringify({
+      event: 'asset_validation_complete',
+      uploadId: outcome.uploadId,
+      jobId: outcome.jobId,
+      uploadStatus: outcome.uploadStatus,
+      versionState: outcome.versionState,
+      reason: outcome.reason ?? null,
+    }),
+  );
+}
 
 async function bootstrap(): Promise<void> {
   const command = process.argv[2];
 
-  if (command !== PARTITION_MAINTENANCE_COMMAND) {
+  if (
+    command !== PARTITION_MAINTENANCE_COMMAND &&
+    command !== VALIDATE_ASSET_COMMAND
+  ) {
     throw new Error(
       `Unsupported worker command "${command ?? '<none>'}". ` +
-      `Long-running queue consumption is not implemented. ` +
-      `Use "${PARTITION_MAINTENANCE_COMMAND}" for the scheduled maintenance task.`,
+        `Long-running queue consumption is not implemented. ` +
+        `Supported commands: "${PARTITION_MAINTENANCE_COMMAND}", ` +
+        `"${VALIDATE_ASSET_COMMAND} <uploadId>".`,
     );
   }
 
   const app =
-    await NestFactory.createApplicationContext(
-      WorkerModule,
-    );
+    await NestFactory.createApplicationContext(WorkerModule);
 
   app.enableShutdownHooks();
 
   try {
-    const config = app.get(ConfigService);
-
-    const configuredMonthsAhead =
-      config.getOrThrow<number>(
-        'PARTITION_MAINTENANCE_MONTHS_AHEAD',
-      );
-
-    const rawMonthsAhead = process.argv[3];
-
-    const monthsAhead =
-      rawMonthsAhead === undefined
-        ? configuredMonthsAhead
-        : Number(rawMonthsAhead);
-
-    const service = app.get(
-      PartitionMaintenanceService,
-    );
-
-    await service.run(monthsAhead);
+    if (command === PARTITION_MAINTENANCE_COMMAND) {
+      await runPartitionMaintenance(app);
+    } else {
+      await runAssetValidation(app);
+    }
   } finally {
     await app.close();
   }
@@ -56,10 +90,7 @@ async function bootstrap(): Promise<void> {
 
 void bootstrap().catch((error: unknown) => {
   if (error instanceof Error) {
-    bootstrapLogger.error(
-      error.message,
-      error.stack,
-    );
+    bootstrapLogger.error(error.message, error.stack);
   } else {
     bootstrapLogger.error(
       'Worker bootstrap failed with an unknown error.',

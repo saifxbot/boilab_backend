@@ -155,6 +155,47 @@ export const envSchema = z.object({
     .optional()
     .default(''),
 
+  // Worker asset validation (ClamAV malware scan + EPUBCheck).
+  // Scanners are gated: when their host/jar is unset the worker fails closed
+  // rather than certifying an unscanned asset as clean.
+  CLAMAV_HOST: z
+    .string()
+    .optional()
+    .default(''),
+
+  CLAMAV_PORT: z
+    .coerce
+    .number()
+    .int()
+    .positive()
+    .max(65535)
+    .default(3310),
+
+  CLAMAV_TIMEOUT_MS: z
+    .coerce
+    .number()
+    .int()
+    .positive()
+    .max(600000)
+    .default(30000),
+
+  EPUBCHECK_JAR_PATH: z
+    .string()
+    .optional()
+    .default(''),
+
+  EPUBCHECK_JAVA_BIN: z
+    .string()
+    .default('java'),
+
+  EPUBCHECK_TIMEOUT_MS: z
+    .coerce
+    .number()
+    .int()
+    .positive()
+    .max(600000)
+    .default(120000),
+
   COGNITO_REGION: z
     .string()
     .optional()
