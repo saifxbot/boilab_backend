@@ -74,6 +74,8 @@ export class IdentityService {
         throw error;
       }
 
+      console.error('PROFILE_SYNC_FAILED root cause:', error);
+
       throw new ApiException(
         ErrorCodes.ProfileSyncFailed,
         'Unable to synchronize user profile.',
