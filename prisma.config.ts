@@ -12,10 +12,10 @@ function resolveDatabaseUrl(): string {
 
   url.searchParams.set("sslmode", "require");
   url.searchParams.set(
-    "sslrootcert",
-    "certs/aws-rds-global-bundle.pem",
+    "sslcert",
+    "prisma/certs/aws-rds-global-bundle.pem",
   );
-  url.searchParams.set("sslaccept", "strict");
+
 
   return url.toString();
 }

@@ -46,7 +46,12 @@ export class GlobalExceptionFilter implements ExceptionFilter {
     }
 
     if (status >= 500) {
-      this.logger.error({ requestId: request.requestId, method: request.method, path: request.path });
+      this.logger.error({
+      requestId: request.requestId,
+      method: request.method,
+      path: request.path,
+      error: exception instanceof Error ? exception.stack : exception,
+    });
     }
 
     response.status(status).json({
