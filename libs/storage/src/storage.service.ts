@@ -10,6 +10,9 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl as presignS3Url } from '@aws-sdk/s3-request-presigner';
 import { getSignedUrl as signCloudFrontUrl } from '@aws-sdk/cloudfront-signer';
+import { createWriteStream } from 'node:fs';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 
 export interface CreateUploadUrlInput {
   /** Object key within the private bucket, e.g. `quarantine/<uuid>.epub`. */
@@ -147,6 +150,31 @@ export class StorageService {
     );
 
     return { url, expiresAt, delivery: 's3' };
+  }
+
+  /**
+   * Download a private object to a local file (used by the validation worker
+   * before scanning). Streams the body; never buffers the whole object.
+   */
+  async downloadToFile(
+    key: string,
+    destinationPath: string,
+  ): Promise<void> {
+    const client = this.requireS3();
+
+    const response = await client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+
+    const body = response.Body as Readable | undefined;
+
+    if (!body) {
+      throw new ServiceUnavailableException(
+        'Object storage returned an empty object body.',
+      );
+    }
+
+    await pipeline(body, createWriteStream(destinationPath));
   }
 
   private requireS3(): S3Client {
