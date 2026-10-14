@@ -20,3 +20,7 @@ config.bat
 
 # Local secrets — never commit (use AWS Secrets Manager in production)
 secret.json
+
+# Local ECS task-definition files (managed in a dedicated infra/deploy flow)
+taskdef.json
+migrate-taskdef.json
