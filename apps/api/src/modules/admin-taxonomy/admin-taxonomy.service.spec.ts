@@ -36,6 +36,7 @@ interface HarnessOptions {
   slugExists?: boolean;
   current?: { revision: number } | null;
   insertError?: { code: string };
+  updateEmpty?: boolean;
 }
 
 function makeHarness(options: HarnessOptions = {}) {
@@ -68,6 +69,9 @@ function makeHarness(options: HarnessOptions = {}) {
         });
       }
       if (/UPDATE app_database\./.test(sql)) {
+        if (options.updateEmpty) {
+          return Promise.resolve({ rows: [], rowCount: 0 });
+        }
         return Promise.resolve({
           rows: [{ ...ROW, revision: 2 }],
           rowCount: 1,
@@ -162,5 +166,26 @@ describe('AdminTaxonomyService', () => {
     await expect(service.get('GENRE', 'missing')).rejects.toMatchObject({
       code: ErrorCodes.NotFound,
     });
+  });
+
+  it('archives a term and records an audit entry', async () => {
+    const { service, auditRecord } = makeHarness();
+    const result = await service.archive('GENRE', AUTH, 'g1', 'req');
+    expect(result.revision).toBe(2);
+    expect(auditRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('restores a term and records an audit entry', async () => {
+    const { service, auditRecord } = makeHarness();
+    const result = await service.restore('GENRE', AUTH, 'g1', 'req');
+    expect(result.revision).toBe(2);
+    expect(auditRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns 404 when archiving a missing term', async () => {
+    const { service } = makeHarness({ updateEmpty: true });
+    await expect(
+      service.archive('GENRE', AUTH, 'missing', 'req'),
+    ).rejects.toMatchObject({ code: ErrorCodes.NotFound });
   });
 });

@@ -6,10 +6,12 @@ Authors and translators are structurally identical "person" tables, so the CRUD
 is implemented generically in [`admin-people`](../admin-people) and shared. This
 module binds the translator route surface only:
 
-- `GET/POST /admin/translators`, `GET/PATCH /admin/translators/:id`
+- `GET /admin/translators`, `POST /admin/translators`
+- `GET /admin/translators/:id`, `PATCH /admin/translators/:id`
+- `POST /admin/translators/:id/archive`, `POST /admin/translators/:id/restore`
 
-Writes are idempotent (create) and use optimistic concurrency via `If-Match`
-(update). Archiving is folded into `PATCH { isActive: false }`.
+Writes are idempotent and use optimistic concurrency via `If-Match` on `PATCH`.
+Archive/restore toggle `is_active` + `archived_at`.
 
 See `admin-people/` for `PeopleAdminService`, the DTOs and the shared base
 controller.

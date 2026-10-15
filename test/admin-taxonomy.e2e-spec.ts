@@ -192,6 +192,38 @@ describe('Admin Taxonomy (e2e)', () => {
     expect(body.data.some((g) => g.id === genreId)).toBe(true);
   });
 
+  it('restores via the dedicated endpoint', async () => {
+    const response = await request(httpServer)
+      .post(`/api/v1/admin/genres/${genreId}/restore`)
+      .set('Authorization', BEARER)
+      .set('Idempotency-Key', randomUUID())
+      .expect(200);
+    const body = response.body as Envelope<TaxItem>;
+    expect(body.data.isActive).toBe(true);
+    expect(body.data.archivedAt).toBeNull();
+    expect(body.data.revision).toBe(3);
+  });
+
+  it('archives via the dedicated endpoint', async () => {
+    const response = await request(httpServer)
+      .post(`/api/v1/admin/genres/${genreId}/archive`)
+      .set('Authorization', BEARER)
+      .set('Idempotency-Key', randomUUID())
+      .expect(200);
+    const body = response.body as Envelope<TaxItem>;
+    expect(body.data.isActive).toBe(false);
+    expect(body.data.archivedAt).not.toBeNull();
+    expect(body.data.revision).toBe(4);
+  });
+
+  it('returns 404 archiving a missing term', async () => {
+    await request(httpServer)
+      .post(`/api/v1/admin/genres/${randomUUID()}/archive`)
+      .set('Authorization', BEARER)
+      .set('Idempotency-Key', randomUUID())
+      .expect(404);
+  });
+
   it('exposes theme and mood routes too', async () => {
     for (const kind of ['themes', 'moods']) {
       await request(httpServer)

@@ -248,6 +248,71 @@ export class AdminTaxonomyService {
     }
   }
 
+  async archive(
+    kind: TaxonomyKind,
+    auth: AuthUser,
+    id: string,
+    requestId?: string,
+  ): Promise<TaxonomyItemDto> {
+    return this.setActive(kind, auth, id, false, requestId);
+  }
+
+  async restore(
+    kind: TaxonomyKind,
+    auth: AuthUser,
+    id: string,
+    requestId?: string,
+  ): Promise<TaxonomyItemDto> {
+    return this.setActive(kind, auth, id, true, requestId);
+  }
+
+  private async setActive(
+    kind: TaxonomyKind,
+    auth: AuthUser,
+    id: string,
+    active: boolean,
+    requestId?: string,
+  ): Promise<TaxonomyItemDto> {
+    const staff = await this.staffContext.resolve(auth);
+    const table = TAXONOMY_TABLE[kind];
+
+    const updated = await this.database.withTransaction(async (client) => {
+      const result = await client.query<TaxonomyRow>(
+        `
+          UPDATE app_database.${table}
+          SET is_active = $2,
+              archived_at = CASE WHEN $2 THEN NULL ELSE now() END,
+              revision = revision + 1,
+              updated_at = now()
+          WHERE id = $1
+          RETURNING id, name, slug, description, display_order, is_active,
+                    archived_at, revision, created_at, updated_at
+        `,
+        [id, active],
+      );
+      const row = result.rows[0];
+      if (!row) {
+        throw this.notFound(kind);
+      }
+
+      await this.audit.record(
+        {
+          actorType: 'STAFF',
+          actorStaffProfileId: staff.staffProfileId,
+          action: active ? `${kind}_RESTORED` : `${kind}_ARCHIVED`,
+          resourceType: TAXONOMY_RESOURCE[kind],
+          resourceId: id,
+          requestId,
+        },
+        client,
+      );
+
+      return row;
+    });
+
+    return this.toItem(updated);
+  }
+
   private async fetch(
     kind: TaxonomyKind,
     id: string,
