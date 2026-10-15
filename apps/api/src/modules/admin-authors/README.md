@@ -1,17 +1,15 @@
 # admin-authors
 
-Author administration.
+Author administration (REVIEWER read, EDITOR write).
 
-Implementation layout:
+Authors and translators are structurally identical "person" tables, so the CRUD
+is implemented generically in [`admin-people`](../admin-people) and shared. This
+module binds the author route surface only:
 
-```text
-admin-authors/
-  dto/
-  policies/
-  mappers/
-  admin-authors.controller.ts
-  admin-authors.service.ts
-  admin-authors.module.ts
-```
+- `GET/POST /admin/authors`, `GET/PATCH /admin/authors/:id`
 
-Controllers stay thin. Authorization, business transitions, persistence and external-service logic must remain in their proper boundaries.
+Writes are idempotent (create) and use optimistic concurrency via `If-Match`
+(update). Archiving is folded into `PATCH { isActive: false }`.
+
+See `admin-people/` for `PeopleAdminService`, the DTOs and the shared base
+controller.
