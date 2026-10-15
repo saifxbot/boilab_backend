@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminUploadsModule {}
+import { AdminUploadsController } from './admin-uploads.controller';
+import { AdminUploadsService } from './admin-uploads.service';
 
-/**
- * Presigned uploads/quarantine/asset attachment.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
- */
+@Module({
+  controllers: [AdminUploadsController],
+  providers: [AdminUploadsService],
+})
+export class AdminUploadsModule {}

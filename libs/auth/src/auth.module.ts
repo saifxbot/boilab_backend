@@ -5,6 +5,7 @@ import { JwtAuthGuard } from './jwt-auth.guard';
 import { RolesGuard } from './roles.guard';
 import { PermissionsGuard } from './permissions.guard';
 import { StepUpService } from './step-up.service';
+import { StaffContextService } from './staff-context.service';
 
 @Global()
 @Module({
@@ -15,6 +16,7 @@ import { StepUpService } from './step-up.service';
     RolesGuard,
     PermissionsGuard,
     StepUpService,
+    StaffContextService,
   ],
   exports: [
     CognitoTokenVerifierService,
@@ -23,6 +25,7 @@ import { StepUpService } from './step-up.service';
     RolesGuard,
     PermissionsGuard,
     StepUpService,
+    StaffContextService,
   ],
 })
 export class AuthModule {}

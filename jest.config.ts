@@ -5,6 +5,9 @@ const config: Config = {
   rootDir: '.',
   testEnvironment: 'node',
   testRegex: '.*\.spec\.ts$',
+  // e2e specs run separately via `npm run test:e2e` (they need a migrated DB).
+  // Exclude them here so the unit run never picks them up.
+  testPathIgnorePatterns: ['/node_modules/', '\\.e2e-spec\\.ts$'],
   transform: { '^.+\.(t|j)s$': ['ts-jest', { tsconfig: 'tsconfig.json' }] },
   moduleNameMapper: {
     '^@app/([^/]+)/(.*)$': '<rootDir>/libs/$1/src/$2',
