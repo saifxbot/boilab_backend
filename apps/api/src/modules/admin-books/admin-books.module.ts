@@ -7,6 +7,8 @@ import { AdminBookAssetsController } from './admin-book-assets.controller';
 import { AdminBookAssetsService } from './admin-book-assets.service';
 import { AdminBookWorkflowController } from './admin-book-workflow.controller';
 import { AdminBookWorkflowService } from './admin-book-workflow.service';
+import { AdminBookPreviewSettingsController } from './admin-book-preview-settings.controller';
+import { AdminBookPreviewSettingsService } from './admin-book-preview-settings.service';
 
 @Module({
   controllers: [
@@ -14,12 +16,14 @@ import { AdminBookWorkflowService } from './admin-book-workflow.service';
     AdminBookVersionsController,
     AdminBookAssetsController,
     AdminBookWorkflowController,
+    AdminBookPreviewSettingsController,
   ],
   providers: [
     AdminBooksService,
     AdminBookVersionsService,
     AdminBookAssetsService,
     AdminBookWorkflowService,
+    AdminBookPreviewSettingsService,
   ],
 })
 export class AdminBooksModule {}
