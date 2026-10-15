@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminLanguagesModule {}
+import { AdminLanguagesController } from './admin-languages.controller';
+import { AdminLanguagesService } from './admin-languages.service';
 
 /**
- * Reserved language taxonomy administration.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Language administration (REVIEWER read, EDITOR write). Codes are
+ * case-insensitive unique; archiving folds into PATCH { isActive: false }.
  */
+@Module({
+  controllers: [AdminLanguagesController],
+  providers: [AdminLanguagesService],
+})
+export class AdminLanguagesModule {}
