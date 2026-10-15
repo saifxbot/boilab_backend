@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminAuthorsModule {}
+import { AdminAuthorsController } from '../admin-people/people-admin.controller';
+import { PeopleAdminService } from '../admin-people/people-admin.service';
 
 /**
- * Author administration.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Author administration. Authors and translators share the generic person CRUD
+ * (see admin-people); this module binds the author route surface.
  */
+@Module({
+  controllers: [AdminAuthorsController],
+  providers: [PeopleAdminService],
+})
+export class AdminAuthorsModule {}
