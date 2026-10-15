@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminFeedbackModule {}
+import { AdminFeedbackController } from './admin-feedback.controller';
+import { AdminFeedbackService } from './admin-feedback.service';
 
 /**
- * Editorial feedback workflow.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Feedback moderation queue (REVIEWER read, EDITOR actions). accept/reject/
+ * resolve are guarded status transitions that append to feedback_status_history
+ * and record audit entries, all transactionally.
  */
+@Module({
+  controllers: [AdminFeedbackController],
+  providers: [AdminFeedbackService],
+})
+export class AdminFeedbackModule {}
