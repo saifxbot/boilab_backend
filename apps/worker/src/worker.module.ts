@@ -10,6 +10,7 @@ import { EpubModule } from '@app/epub/epub.module';
 import { DomainEventsModule } from '@app/domain-events/domain-events.module';
 import { AuditModule } from '@app/audit/audit.module';
 import { PartitionMaintenanceService } from './maintenance/partition-maintenance.service';
+import { SuperAdminBootstrapService } from './maintenance/super-admin-bootstrap.service';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { PartitionMaintenanceService } from './maintenance/partition-maintenance
   ],
   providers: [
     PartitionMaintenanceService,
+    SuperAdminBootstrapService,
   ],
 })
 export class WorkerModule {}

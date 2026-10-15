@@ -4,12 +4,31 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AssetValidationService } from '@app/epub/asset-validation.service';
 import { PartitionMaintenanceService } from './maintenance/partition-maintenance.service';
+import { SuperAdminBootstrapService } from './maintenance/super-admin-bootstrap.service';
 import { WorkerModule } from './worker.module';
 
 const bootstrapLogger = new Logger('WorkerBootstrap');
 
 const PARTITION_MAINTENANCE_COMMAND = 'partition-maintenance';
 const VALIDATE_ASSET_COMMAND = 'validate-asset';
+const BOOTSTRAP_SUPER_ADMIN_COMMAND = 'bootstrap-super-admin';
+
+async function runSuperAdminBootstrap(
+  app: INestApplicationContext,
+): Promise<void> {
+  const subject = process.argv[3];
+  if (!subject) {
+    throw new Error(
+      `"${BOOTSTRAP_SUPER_ADMIN_COMMAND}" requires a Cognito subject argument ` +
+        `(optionally followed by email and issuer).`,
+    );
+  }
+  const email = process.argv[4];
+  const issuer = process.argv[5];
+
+  const service = app.get(SuperAdminBootstrapService);
+  await service.run(subject, email, issuer);
+}
 
 async function runPartitionMaintenance(
   app: INestApplicationContext,
@@ -62,13 +81,15 @@ async function bootstrap(): Promise<void> {
 
   if (
     command !== PARTITION_MAINTENANCE_COMMAND &&
-    command !== VALIDATE_ASSET_COMMAND
+    command !== VALIDATE_ASSET_COMMAND &&
+    command !== BOOTSTRAP_SUPER_ADMIN_COMMAND
   ) {
     throw new Error(
       `Unsupported worker command "${command ?? '<none>'}". ` +
         `Long-running queue consumption is not implemented. ` +
         `Supported commands: "${PARTITION_MAINTENANCE_COMMAND}", ` +
-        `"${VALIDATE_ASSET_COMMAND} <uploadId>".`,
+        `"${VALIDATE_ASSET_COMMAND} <uploadId>", ` +
+        `"${BOOTSTRAP_SUPER_ADMIN_COMMAND} <subject> [email] [issuer]".`,
     );
   }
 
@@ -80,8 +101,10 @@ async function bootstrap(): Promise<void> {
   try {
     if (command === PARTITION_MAINTENANCE_COMMAND) {
       await runPartitionMaintenance(app);
-    } else {
+    } else if (command === VALIDATE_ASSET_COMMAND) {
       await runAssetValidation(app);
+    } else {
+      await runSuperAdminBootstrap(app);
     }
   } finally {
     await app.close();
