@@ -176,6 +176,36 @@ describe('Admin People (e2e)', () => {
     expect(body.data.some((p) => p.id === authorId)).toBe(true);
   });
 
+  it('archives then restores via the dedicated endpoints', async () => {
+    const archived = await request(httpServer)
+      .post(`/api/v1/admin/authors/${authorId}/archive`)
+      .set('Authorization', BEARER)
+      .set('Idempotency-Key', randomUUID())
+      .expect(200);
+    expect((archived.body as Envelope<PersonItem>).data.isActive).toBe(false);
+    expect(
+      (archived.body as Envelope<PersonItem>).data.archivedAt,
+    ).not.toBeNull();
+
+    const restored = await request(httpServer)
+      .post(`/api/v1/admin/authors/${authorId}/restore`)
+      .set('Authorization', BEARER)
+      .set('Idempotency-Key', randomUUID())
+      .expect(200);
+    const body = restored.body as Envelope<PersonItem>;
+    expect(body.data.isActive).toBe(true);
+    expect(body.data.archivedAt).toBeNull();
+    expect(body.data.revision).toBe(4);
+  });
+
+  it('returns 404 archiving a missing person', async () => {
+    await request(httpServer)
+      .post(`/api/v1/admin/authors/${randomUUID()}/archive`)
+      .set('Authorization', BEARER)
+      .set('Idempotency-Key', randomUUID())
+      .expect(404);
+  });
+
   it('exposes the translator route too', async () => {
     const response = await request(httpServer)
       .post('/api/v1/admin/translators')

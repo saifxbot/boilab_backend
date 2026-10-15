@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -105,6 +106,34 @@ export abstract class PeopleAdminBaseController {
     );
     res.setHeader('ETag', `"${item.revision}"`);
     return item;
+  }
+
+  @MinimumRole('EDITOR')
+  @Idempotent()
+  @HttpCode(200)
+  @Post(':id/archive')
+  @ApiOperation({ summary: 'Archive a person' })
+  @ApiOkResponse({ type: PersonItemDto })
+  archive(
+    @CurrentUser() auth: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithId,
+  ) {
+    return this.service.archive(this.kind, auth, id, request.requestId);
+  }
+
+  @MinimumRole('EDITOR')
+  @Idempotent()
+  @HttpCode(200)
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Restore an archived person' })
+  @ApiOkResponse({ type: PersonItemDto })
+  restore(
+    @CurrentUser() auth: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithId,
+  ) {
+    return this.service.restore(this.kind, auth, id, request.requestId);
   }
 }
 

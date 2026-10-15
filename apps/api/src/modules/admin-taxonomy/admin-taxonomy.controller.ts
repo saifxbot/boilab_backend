@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Headers,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -105,6 +106,34 @@ export abstract class AdminTaxonomyBaseController {
     );
     res.setHeader('ETag', `"${item.revision}"`);
     return item;
+  }
+
+  @MinimumRole('EDITOR')
+  @Idempotent()
+  @HttpCode(200)
+  @Post(':id/archive')
+  @ApiOperation({ summary: 'Archive a taxonomy term' })
+  @ApiOkResponse({ type: TaxonomyItemDto })
+  archive(
+    @CurrentUser() auth: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithId,
+  ) {
+    return this.service.archive(this.kind, auth, id, request.requestId);
+  }
+
+  @MinimumRole('EDITOR')
+  @Idempotent()
+  @HttpCode(200)
+  @Post(':id/restore')
+  @ApiOperation({ summary: 'Restore an archived taxonomy term' })
+  @ApiOkResponse({ type: TaxonomyItemDto })
+  restore(
+    @CurrentUser() auth: AuthUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithId,
+  ) {
+    return this.service.restore(this.kind, auth, id, request.requestId);
   }
 }
 
