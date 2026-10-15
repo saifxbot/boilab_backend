@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminFeedbackCategoriesModule {}
+import { AdminFeedbackCategoriesController } from './admin-feedback-categories.controller';
+import { AdminFeedbackCategoriesService } from './admin-feedback-categories.service';
 
 /**
- * Reserved feedback-category administration.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Feedback category reference list (REVIEWER+). Read-only in MVP; full CRUD is
+ * reserved for a later phase.
  */
+@Module({
+  controllers: [AdminFeedbackCategoriesController],
+  providers: [AdminFeedbackCategoriesService],
+})
+export class AdminFeedbackCategoriesModule {}
