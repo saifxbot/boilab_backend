@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminAuditModule {}
+import { AdminAuditController } from './admin-audit.controller';
+import { AdminAuditService } from './admin-audit.service';
 
 /**
- * Audit-log read surface.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Audit-log read surface (ADMIN+): filtered list and single-entry detail over
+ * the append-only app_database.audit_logs trail.
  */
+@Module({
+  controllers: [AdminAuditController],
+  providers: [AdminAuditService],
+})
+export class AdminAuditModule {}

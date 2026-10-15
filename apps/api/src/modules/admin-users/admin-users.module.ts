@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminUsersModule {}
+import { AdminUsersController } from './admin-users.controller';
+import { AdminUsersService } from './admin-users.service';
 
 /**
- * User administration.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * User administration (ADMIN+): list/detail and suspend/unsuspend. All
+ * mutations record audit entries. Deleted users are hidden and immutable.
  */
+@Module({
+  controllers: [AdminUsersController],
+  providers: [AdminUsersService],
+})
+export class AdminUsersModule {}
