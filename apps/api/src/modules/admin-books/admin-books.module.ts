@@ -5,17 +5,21 @@ import { AdminBookVersionsController } from './admin-book-versions.controller';
 import { AdminBookVersionsService } from './admin-book-versions.service';
 import { AdminBookAssetsController } from './admin-book-assets.controller';
 import { AdminBookAssetsService } from './admin-book-assets.service';
+import { AdminBookWorkflowController } from './admin-book-workflow.controller';
+import { AdminBookWorkflowService } from './admin-book-workflow.service';
 
 @Module({
   controllers: [
     AdminBooksController,
     AdminBookVersionsController,
     AdminBookAssetsController,
+    AdminBookWorkflowController,
   ],
   providers: [
     AdminBooksService,
     AdminBookVersionsService,
     AdminBookAssetsService,
+    AdminBookWorkflowService,
   ],
 })
 export class AdminBooksModule {}
