@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class AdminHomeModule {}
+import { AdminHomeController } from './admin-home.controller';
+import { AdminHomeService } from './admin-home.service';
 
 /**
- * Reserved Home curation management.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Home-page merchandising (REVIEWER read, EDITOR write): CRUD over home_sections
+ * plus PUT /:id/books to replace a section's ordered book list. type/collection
+ * consistency is enforced; status changes stamp activated_at/deactivated_at.
  */
+@Module({
+  controllers: [AdminHomeController],
+  providers: [AdminHomeService],
+})
+export class AdminHomeModule {}
