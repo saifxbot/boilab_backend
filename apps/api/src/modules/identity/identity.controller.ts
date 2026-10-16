@@ -1,6 +1,9 @@
 import {
+  Body,
   Controller,
   Get,
+  Headers,
+  Patch,
   Req,
 } from '@nestjs/common';
 import {
@@ -14,7 +17,9 @@ import {
 import type { Request } from 'express';
 import type { AuthUser } from '@app/auth/auth-user';
 import { NoStore } from '@app/cache/cache-policy.decorator';
-import { MeEnvelopeResponseDto } from './dto/me-response.dto';
+import { CurrentUser } from '@app/common/decorators/current-user.decorator';
+import { MeEnvelopeResponseDto, MeResponseDto } from './dto/me-response.dto';
+import { UpdateMeDto } from './dto/identity-actions.dto';
 import { IdentityService } from './identity.service';
 
 type AuthenticatedRequest =
@@ -61,5 +66,17 @@ export class IdentityController {
       request.auth,
       request.accessToken,
     );
+  }
+
+  @NoStore()
+  @Patch()
+  @ApiOperation({ summary: 'Update the current user profile (allowlisted fields)' })
+  @ApiOkResponse({ type: MeResponseDto })
+  updateMe(
+    @CurrentUser() auth: AuthUser,
+    @Headers('if-match') ifMatch: string | undefined,
+    @Body() dto: UpdateMeDto,
+  ): Promise<MeResponseDto> {
+    return this.identityService.updateMe(auth, dto, ifMatch);
   }
 }

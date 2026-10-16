@@ -4,9 +4,9 @@ Production-oriented **modular monolith + isolated worker** bootstrap aligned wit
 
 ## Implementation status (updated 2026-10-16)
 
-API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** (PRs #1–#21), and the **reader-side MVP is in progress** (PRs #23+). Every endpoint ships with unit + e2e tests.
+API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** (PRs #1–#21), and the **reader-side MVP backend is now complete** (PRs #23+). Every endpoint ships with unit + e2e tests.
 
-**Test coverage:** 273 unit tests, 113 e2e tests (including a cross-module golden-path integration), lint + build green in CI. e2e runs against a real local PostgreSQL.
+**Test coverage:** 271 unit tests + a per-module e2e suite (including a cross-module golden-path integration), lint + build green in CI. e2e runs against a real local PostgreSQL.
 
 ### ✅ Done — foundation
 
@@ -18,24 +18,30 @@ API-first build against spec v1.2 (269 operations; MVP scope first). **The admin
 
 ### ✅ Done — endpoints
 
-| Area | Endpoints |
-|------|-----------|
-| Public / bootstrap | `GET /app-config`, `GET /me`, `GET /languages` |
-| Reader · catalog | `GET /books` (filters + signed covers), `GET /books/:id` (guest/auth), `GET /books/:id/preview`, `POST /books/:id/preview-access` |
-| Reader · discovery | `GET /home` (sections + new/popular/genres + continue-reading), `GET /genres`, `GET /authors`, `GET /authors/:id`, `GET /translators`, `GET /translators/:id` |
-| Admin · books pipeline | uploads (create/get/complete/abort), books CRUD, versions, validation-runs, assets, preview, publish/unpublish/archive, **preview-settings** |
-| Admin · taxonomy | genres / themes / moods — CRUD + archive/restore |
-| Admin · people | authors / translators — CRUD + archive/restore |
-| Admin · merchandising | home-sections CRUD + ordered book list |
-| Admin · languages | admin CRUD (case-insensitive code) |
-| Admin · feedback | queue list/detail + accept/reject/resolve, categories |
-| Admin · users | list/detail/suspend/unsuspend |
-| Admin · audit | audit-logs list/detail |
-| Admin · dashboard | overview aggregates (books/feedback/users/jobs) |
+| Area                   | Endpoints                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public / bootstrap     | `GET /app-config`, `GET /me`, `GET /languages`                                                                                                                                               |
+| Reader · catalog       | `GET /books` (filters + signed covers), `GET /books/:id` (guest/auth), `GET /books/:id/preview`, `POST /books/:id/preview-access`                                                            |
+| Reader · discovery     | `GET /home` (sections + new/popular/genres + continue-reading), `GET /genres`, `GET /authors`, `GET /authors/:id`, `GET /translators`, `GET /translators/:id`, `GET /search` (FTS + pg_trgm) |
+| Reader · preferences   | `GET/PUT /me/preferences`, `GET/PUT /me/reader-settings`, `GET/PUT /me/notification-preferences`                                                                                             |
+| Reader · access        | `POST /books/:id/access` (signed EPUB), `GET /books/:id/access-status`                                                                                                                       |
+| Reader · library       | `GET /me/library`, `GET /me/library/summary`, `PUT/DELETE /me/library/:bookId`, reading-progress list/get/`PUT`                                                                              |
+| Reader · annotations   | bookmarks + highlights CRUD (version-bound, soft-delete)                                                                                                                                     |
+| Reader · feedback      | `GET /feedback/categories`, `POST /feedback`, `GET /me/feedback`, `GET /me/feedback/:id`                                                                                                     |
+| Reader · identity      | `PATCH /me`, `POST /auth/logout`, `POST/GET /me/account-deletion`                                                                                                                            |
+| Admin · books pipeline | uploads (create/get/complete/abort), books CRUD, versions, validation-runs, assets, preview, publish/unpublish/archive, **preview-settings**                                                 |
+| Admin · taxonomy       | genres / themes / moods — CRUD + archive/restore                                                                                                                                             |
+| Admin · people         | authors / translators — CRUD + archive/restore                                                                                                                                               |
+| Admin · merchandising  | home-sections CRUD + ordered book list                                                                                                                                                       |
+| Admin · languages      | admin CRUD (case-insensitive code)                                                                                                                                                           |
+| Admin · feedback       | queue list/detail + accept/reject/resolve, categories                                                                                                                                        |
+| Admin · users          | list/detail/suspend/unsuspend                                                                                                                                                                |
+| Admin · audit          | audit-logs list/detail                                                                                                                                                                       |
+| Admin · dashboard      | overview aggregates (books/feedback/users/jobs)                                                                                                                                              |
 
 ### 🔜 Not yet built (next phases)
 
-- **Reader-side MVP — remaining** (~30 endpoints): search, `books/:id/access` (signed EPUB), `/me/preferences`, library, reading-progress, bookmarks, highlights, feedback submit + `/me/feedback`, `auth/logout`, account-deletion, `PATCH /me`. (Catalog, home and public taxonomy/people are done above.)
+- **Reader-side P1 / Later**: `/search/suggestions` + search-history, collections reads, `books/:id/related` + `/toc`, notes, reading-history, device registration + push inbox, legal consents, data-export, `/me/sessions` + `logout-all`.
 - **Admin P1 / Later** (modules stubbed, deferred): staff, collections, series, publishers, jobs, config, legal, notifications, analytics.
 - **Frontends**: admin PWA (installable Next.js, cross-platform) and the Android reader — both build against this platform-independent API.
 
@@ -84,3 +90,4 @@ Queue / EventBridge
   isolated Worker
    |      |       |
 ClamAV EPUBCheck  FCM
+```

@@ -6,6 +6,7 @@ import type {
 import { ErrorCodes } from '@app/api-contract/error-codes';
 import type { AuthUser } from '@app/auth/auth-user';
 import type { CognitoUserInfoService } from '@app/auth/cognito-user-info.service';
+import type { UserContextService } from '@app/auth/user-context.service';
 import { ApiException } from '@app/common/exceptions/api.exception';
 import type { DatabaseService } from '@app/database/database.service';
 import { IdentityService } from './identity.service';
@@ -124,9 +125,14 @@ describe('IdentityService', () => {
       getUserInfo,
     } as unknown as CognitoUserInfoService;
 
+    const userContext = {
+      resolve: jest.fn().mockResolvedValue({ userId: 'user-1' }),
+    } as unknown as UserContextService;
+
     service = new IdentityService(
       database,
       cognitoUserInfo,
+      userContext,
     );
   });
 

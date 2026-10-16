@@ -1,9 +1,17 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class FeedbackModule {}
+import { FeedbackController } from './feedback.controller';
+import { FeedbackService } from './feedback.service';
+import { MeFeedbackController } from './me-feedback.controller';
 
 /**
- * Reader translation/typo feedback surface.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Reader translation/content feedback (API spec v1.2 "Feedback & Corrections"):
+ *   - GET  /feedback/categories   public controlled issue types
+ *   - POST /feedback              submit (idempotent); appends status history
+ *   - GET  /me/feedback           list own submissions
+ *   - GET  /me/feedback/:id       own submission + status history
  */
+@Module({
+  controllers: [FeedbackController, MeFeedbackController],
+  providers: [FeedbackService],
+})
+export class FeedbackModule {}
