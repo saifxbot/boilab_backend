@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class PreferencesModule {}
+import { PreferencesController } from './preferences.controller';
+import { PreferencesService } from './preferences.service';
 
 /**
- * Genre/theme/mood, reader and notification preferences.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Reader preferences: taxonomy affinity (genre/theme/mood), reader display
+ * settings and per-category notification opt-in. GET/PUT /me/preferences are
+ * wired; PUT marks the account's first-time preference selection complete.
  */
+@Module({
+  controllers: [PreferencesController],
+  providers: [PreferencesService],
+})
+export class PreferencesModule {}
