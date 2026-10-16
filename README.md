@@ -18,26 +18,26 @@ API-first build against spec v1.2 (269 operations; MVP scope first). **The admin
 
 ### ✅ Done — endpoints
 
-| Area | Endpoints |
-|------|-----------|
-| Public / bootstrap | `GET /app-config`, `GET /me`, `GET /languages` |
-| Reader · catalog | `GET /books` (filters + signed covers), `GET /books/:id` (guest/auth), `GET /books/:id/preview`, `POST /books/:id/preview-access` |
-| Reader · discovery | `GET /home` (sections + new/popular/genres + continue-reading), `GET /genres`, `GET /authors`, `GET /authors/:id`, `GET /translators`, `GET /translators/:id`, `GET /search` (FTS + pg_trgm) |
-| Reader · preferences | `GET/PUT /me/preferences`, `GET/PUT /me/reader-settings`, `GET/PUT /me/notification-preferences` |
-| Reader · access | `POST /books/:id/access` (signed EPUB), `GET /books/:id/access-status` |
-| Reader · library | `GET /me/library`, `GET /me/library/summary`, `PUT/DELETE /me/library/:bookId`, reading-progress list/get/`PUT` |
-| Reader · annotations | bookmarks + highlights CRUD (version-bound, soft-delete) |
-| Reader · feedback | `GET /feedback/categories`, `POST /feedback`, `GET /me/feedback`, `GET /me/feedback/:id` |
-| Reader · identity | `PATCH /me`, `POST /auth/logout`, `POST/GET /me/account-deletion` |
-| Admin · books pipeline | uploads (create/get/complete/abort), books CRUD, versions, validation-runs, assets, preview, publish/unpublish/archive, **preview-settings** |
-| Admin · taxonomy | genres / themes / moods — CRUD + archive/restore |
-| Admin · people | authors / translators — CRUD + archive/restore |
-| Admin · merchandising | home-sections CRUD + ordered book list |
-| Admin · languages | admin CRUD (case-insensitive code) |
-| Admin · feedback | queue list/detail + accept/reject/resolve, categories |
-| Admin · users | list/detail/suspend/unsuspend |
-| Admin · audit | audit-logs list/detail |
-| Admin · dashboard | overview aggregates (books/feedback/users/jobs) |
+| Area                   | Endpoints                                                                                                                                                                                    |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Public / bootstrap     | `GET /app-config`, `GET /me`, `GET /languages`                                                                                                                                               |
+| Reader · catalog       | `GET /books` (filters + signed covers), `GET /books/:id` (guest/auth), `GET /books/:id/preview`, `POST /books/:id/preview-access`                                                            |
+| Reader · discovery     | `GET /home` (sections + new/popular/genres + continue-reading), `GET /genres`, `GET /authors`, `GET /authors/:id`, `GET /translators`, `GET /translators/:id`, `GET /search` (FTS + pg_trgm) |
+| Reader · preferences   | `GET/PUT /me/preferences`, `GET/PUT /me/reader-settings`, `GET/PUT /me/notification-preferences`                                                                                             |
+| Reader · access        | `POST /books/:id/access` (signed EPUB), `GET /books/:id/access-status`                                                                                                                       |
+| Reader · library       | `GET /me/library`, `GET /me/library/summary`, `PUT/DELETE /me/library/:bookId`, reading-progress list/get/`PUT`                                                                              |
+| Reader · annotations   | bookmarks + highlights CRUD (version-bound, soft-delete)                                                                                                                                     |
+| Reader · feedback      | `GET /feedback/categories`, `POST /feedback`, `GET /me/feedback`, `GET /me/feedback/:id`                                                                                                     |
+| Reader · identity      | `PATCH /me`, `POST /auth/logout`, `POST/GET /me/account-deletion`                                                                                                                            |
+| Admin · books pipeline | uploads (create/get/complete/abort), books CRUD, versions, validation-runs, assets, preview, publish/unpublish/archive, **preview-settings**                                                 |
+| Admin · taxonomy       | genres / themes / moods — CRUD + archive/restore                                                                                                                                             |
+| Admin · people         | authors / translators — CRUD + archive/restore                                                                                                                                               |
+| Admin · merchandising  | home-sections CRUD + ordered book list                                                                                                                                                       |
+| Admin · languages      | admin CRUD (case-insensitive code)                                                                                                                                                           |
+| Admin · feedback       | queue list/detail + accept/reject/resolve, categories                                                                                                                                        |
+| Admin · users          | list/detail/suspend/unsuspend                                                                                                                                                                |
+| Admin · audit          | audit-logs list/detail                                                                                                                                                                       |
+| Admin · dashboard      | overview aggregates (books/feedback/users/jobs)                                                                                                                                              |
 
 ### 🔜 Not yet built (next phases)
 
@@ -90,3 +90,4 @@ Queue / EventBridge
   isolated Worker
    |      |       |
 ClamAV EPUBCheck  FCM
+```
