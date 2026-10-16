@@ -2,6 +2,41 @@
 
 Production-oriented **modular monolith + isolated worker** bootstrap aligned with **API Specification v1.2**.
 
+## Implementation status (updated 2026-10-16)
+
+API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** — every MVP-labeled admin endpoint is implemented and tested (unit + e2e), delivered across PRs #1–#21.
+
+**Test coverage:** 259 unit tests, 101 e2e tests (including a cross-module golden-path integration), lint + build green in CI. e2e runs against a real local PostgreSQL.
+
+### ✅ Done — foundation
+
+- **Database**: 83-table production schema, raw-SQL migrations, partitioning, partial-unique / NULLS-NOT-DISTINCT indexes, FTS + pg_trgm, 143 CHECK constraints, and the transactional "≥1 ACTIVE SUPER_ADMIN" invariant.
+- **Storage**: S3 presigned uploads (quarantine prefix) + protected delivery via CloudFront signed URLs (S3 presigned-GET fallback).
+- **Governance**: append-only audit log + transactional outbox for domain events.
+- **Worker**: ClamAV + EPUBCheck asset-validation pipeline (fail-closed); idempotent first-super-admin bootstrap command.
+- **Cross-cutting**: global guard chain (JWT → Roles → Permissions → RateLimit → Idempotency → IfMatch), `{data, meta}` response envelope, stable error codes, Idempotency-Key + ETag/If-Match, cache-policy interceptor, and auto-generated **OpenAPI/Swagger at `/docs`**.
+
+### ✅ Done — endpoints
+
+| Area | Endpoints |
+|------|-----------|
+| Public / reader | `GET /app-config`, `GET /me`, `GET /languages` |
+| Admin · books pipeline | uploads (create/get/complete/abort), books CRUD, versions, validation-runs, assets, preview, publish/unpublish/archive, **preview-settings** |
+| Admin · taxonomy | genres / themes / moods — CRUD + archive/restore |
+| Admin · people | authors / translators — CRUD + archive/restore |
+| Admin · merchandising | home-sections CRUD + ordered book list |
+| Admin · languages | admin CRUD (case-insensitive code) |
+| Admin · feedback | queue list/detail + accept/reject/resolve, categories |
+| Admin · users | list/detail/suspend/unsuspend |
+| Admin · audit | audit-logs list/detail |
+| Admin · dashboard | overview aggregates (books/feedback/users/jobs) |
+
+### 🔜 Not yet built (next phases)
+
+- **Reader-side MVP** (~40 endpoints): catalog (`/books`, `/books/:id`, preview, preview-access), home, public genres/authors/translators, search, `books/:id/access` (signed EPUB), `/me/preferences`, library, reading-progress, bookmarks, highlights, feedback submit + `/me/feedback`, `auth/logout`, account-deletion, `PATCH /me`.
+- **Admin P1 / Later** (modules stubbed, deferred): staff, collections, series, publishers, jobs, config, legal, notifications, analytics.
+- **Frontends**: admin PWA (installable Next.js, cross-platform) and the Android reader — both build against this platform-independent API.
+
 ## What this revision fixes
 
 - valid `package.json` and clean NestJS monorepo build configuration
