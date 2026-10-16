@@ -9,12 +9,19 @@ import type {
 import { ErrorCodes } from '@app/api-contract/error-codes';
 import type { AuthUser } from '@app/auth/auth-user';
 import { CognitoUserInfoService } from '@app/auth/cognito-user-info.service';
+import { UserContextService } from '@app/auth/user-context.service';
 import { ApiException } from '@app/common/exceptions/api.exception';
 import { DatabaseService } from '@app/database/database.service';
 import {
   type MeResponseDto,
   type MeUserStatus,
 } from './dto/me-response.dto';
+import type {
+  AccountDeletionDto,
+  AccountDeletionStatusDto,
+  RequestAccountDeletionDto,
+  UpdateMeDto,
+} from './dto/identity-actions.dto';
 
 interface UserProfileRow extends QueryResultRow {
   id: string;
@@ -32,12 +39,156 @@ interface IdentityClaims {
   emailVerified: boolean | null;
 }
 
+interface AdrRow extends QueryResultRow {
+  id: string;
+  status: string;
+  requested_at: Date;
+  scheduled_for: Date | null;
+}
+
 @Injectable()
 export class IdentityService {
   constructor(
     private readonly database: DatabaseService,
     private readonly cognitoUserInfo: CognitoUserInfoService,
+    private readonly userContext: UserContextService,
   ) {}
+
+  async updateMe(
+    auth: AuthUser,
+    dto: UpdateMeDto,
+    ifMatch?: string,
+  ): Promise<MeResponseDto> {
+    const { userId } = await this.userContext.resolve(auth);
+    const current = await this.database.query<{ revision: number }>(
+      `SELECT revision FROM app_database.users
+         WHERE id = $1 AND status = 'ACTIVE' AND deleted_at IS NULL`,
+      [userId],
+    );
+    const revision = current.rows[0]?.revision;
+    if (revision === undefined) {
+      throw new ApiException(
+        ErrorCodes.AccountDisabled,
+        'Account is not active.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    this.assertRevision(ifMatch, revision);
+
+    if (dto.displayName !== undefined) {
+      await this.database.query(
+        `UPDATE app_database.users
+           SET display_name = $2, revision = revision + 1, updated_at = now()
+           WHERE id = $1`,
+        [userId, dto.displayName],
+      );
+    }
+    return this.readProfile(userId);
+  }
+
+  async logout(auth: AuthUser, deviceId?: string): Promise<void> {
+    const { userId } = await this.userContext.resolve(auth);
+    const values: unknown[] = [userId];
+    let filter = `user_id = $1 AND revoked_at IS NULL`;
+    if (deviceId) {
+      values.push(deviceId);
+      filter += ` AND device_id = $2`;
+    }
+    // Idempotent: detaches matching active sessions (no error if none).
+    await this.database.query(
+      `UPDATE app_database.sessions
+         SET revoked_at = now(), revocation_reason = 'USER_LOGOUT', updated_at = now()
+         WHERE ${filter}`,
+      values,
+    );
+  }
+
+  async requestAccountDeletion(
+    auth: AuthUser,
+    dto: RequestAccountDeletionDto,
+  ): Promise<AccountDeletionDto> {
+    const { userId } = await this.userContext.resolve(auth);
+    const inserted = await this.database.query<AdrRow>(
+      `
+        INSERT INTO app_database.account_deletion_requests
+          (user_id, status, reason, scheduled_for)
+        VALUES ($1, 'REQUESTED', $2, now() + interval '30 days')
+        ON CONFLICT (user_id) WHERE status IN ('REQUESTED','SCHEDULED','PROCESSING')
+        DO NOTHING
+        RETURNING id, status, requested_at, scheduled_for
+      `,
+      [userId, dto.reason ?? null],
+    );
+    if (inserted.rows[0]) {
+      return this.toDeletionDto(inserted.rows[0]);
+    }
+    // An active request already exists: return it (idempotent).
+    const existing = await this.database.query<AdrRow>(
+      this.activeDeletionSql,
+      [userId],
+    );
+    return this.toDeletionDto(existing.rows[0]);
+  }
+
+  async getAccountDeletion(auth: AuthUser): Promise<AccountDeletionStatusDto> {
+    const { userId } = await this.userContext.resolve(auth);
+    const result = await this.database.query<AdrRow>(this.activeDeletionSql, [userId]);
+    const row = result.rows[0];
+    return { request: row ? this.toDeletionDto(row) : null };
+  }
+
+  private get activeDeletionSql(): string {
+    return `
+      SELECT id, status, requested_at, scheduled_for
+      FROM app_database.account_deletion_requests
+      WHERE user_id = $1 AND status IN ('REQUESTED','SCHEDULED','PROCESSING')
+      ORDER BY requested_at DESC
+      LIMIT 1
+    `;
+  }
+
+  private async readProfile(userId: string): Promise<MeResponseDto> {
+    const result = await this.database.query<UserProfileRow>(
+      `
+        SELECT id, display_name, email, avatar_url, status,
+               onboarding_completed_at, preferences_configured_at
+        FROM app_database.users WHERE id = $1
+      `,
+      [userId],
+    );
+    const row = result.rows[0];
+    if (!row) {
+      throw new ApiException(
+        ErrorCodes.NotFound,
+        'User not found.',
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    return this.toResponse(row);
+  }
+
+  private toDeletionDto(row: AdrRow): AccountDeletionDto {
+    return {
+      id: row.id,
+      status: row.status,
+      requestedAt: row.requested_at.toISOString(),
+      scheduledFor: row.scheduled_for ? row.scheduled_for.toISOString() : null,
+    };
+  }
+
+  private assertRevision(ifMatch: string | undefined, current: number): void {
+    if (ifMatch === undefined) {
+      return;
+    }
+    const expected = ifMatch.replace(/^(W\/)?"(.*)"$/, '$2').trim();
+    if (expected !== String(current)) {
+      throw new ApiException(
+        ErrorCodes.StaleResourceVersion,
+        'Profile has changed since the last read.',
+        HttpStatus.PRECONDITION_FAILED,
+      );
+    }
+  }
 
   async getMe(
     auth: AuthUser,
