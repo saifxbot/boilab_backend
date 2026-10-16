@@ -5,12 +5,16 @@ import type { AuthUser } from '@app/auth/auth-user';
 import { UserContextService } from '@app/auth/user-context.service';
 import { ApiException } from '@app/common/exceptions/api.exception';
 import { DatabaseService } from '@app/database/database.service';
-import type { PreferencesDto, ReaderSettingsDto } from './dto/preferences-response.dto';
+import type { PreferencesDto } from './dto/preferences-response.dto';
+import type { ReaderSettingsDto } from './dto/reader-settings.dto';
+import type { NotificationPreferencesDto } from './dto/notification-preferences.dto';
 import type { UpdatePreferencesDto } from './dto/update-preferences.dto';
+import type { UpdateReaderSettingsDto } from './dto/reader-settings.dto';
+import type { UpdateNotificationPreferencesDto } from './dto/notification-preferences.dto';
 
 /**
  * Minimal executor shared by DatabaseService and a transaction PoolClient so
- * read helpers can run either standalone or inside the PUT transaction.
+ * read helpers can run either standalone or inside a write transaction.
  */
 interface Queryable {
   query<T extends QueryResultRow = QueryResultRow>(
@@ -41,6 +45,18 @@ const READER_SETTINGS_DEFAULTS: ReaderSettingsDto = {
   revision: 0,
 };
 
+/**
+ * Server-controlled notification categories. Codes are allowlisted here rather
+ * than stored per-category so new categories ship by code review (schema note).
+ */
+export const NOTIFICATION_CATEGORIES = [
+  'NEW_RELEASES',
+  'RECOMMENDATIONS',
+  'FEEDBACK_UPDATES',
+  'READING_REMINDERS',
+  'ACCOUNT',
+] as const;
+
 const TAXONOMY_TABLES = {
   genre: { link: 'user_genre_preferences', fk: 'genre_id', source: 'genres' },
   theme: { link: 'user_theme_preferences', fk: 'theme_id', source: 'themes' },
@@ -56,9 +72,13 @@ export class PreferencesService {
     private readonly userContext: UserContextService,
   ) {}
 
+  // ---------------------------------------------------------------------------
+  // /me/preferences — taxonomy affinity (MVP)
+  // ---------------------------------------------------------------------------
+
   async getPreferences(auth: AuthUser): Promise<PreferencesDto> {
     const { userId } = await this.userContext.resolve(auth);
-    return this.read(this.database, userId);
+    return this.readTaxonomyPreferences(this.database, userId);
   }
 
   async updatePreferences(
@@ -78,25 +98,6 @@ export class PreferencesService {
         await this.replaceTaxonomy(client, userId, 'mood', dto.moodIds);
       }
 
-      if (dto.readerSettings) {
-        await this.upsertReaderSettings(client, userId, dto.readerSettings);
-      }
-
-      if (dto.notifications) {
-        for (const pref of dto.notifications) {
-          await client.query(
-            `
-              INSERT INTO app_database.notification_preferences
-                (user_id, category_code, enabled)
-              VALUES ($1, $2, $3)
-              ON CONFLICT (user_id, category_code)
-              DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()
-            `,
-            [userId, pref.categoryCode, pref.enabled],
-          );
-        }
-      }
-
       const taxonomyTouched =
         dto.genreIds !== undefined ||
         dto.themeIds !== undefined ||
@@ -112,9 +113,121 @@ export class PreferencesService {
         );
       }
 
-      return this.read(client, userId);
+      return this.readTaxonomyPreferences(client, userId);
     });
   }
+
+  // ---------------------------------------------------------------------------
+  // /me/reader-settings — reader display settings (P1)
+  // ---------------------------------------------------------------------------
+
+  async getReaderSettings(auth: AuthUser): Promise<ReaderSettingsDto> {
+    const { userId } = await this.userContext.resolve(auth);
+    return this.readReaderSettings(this.database, userId);
+  }
+
+  async updateReaderSettings(
+    auth: AuthUser,
+    patch: UpdateReaderSettingsDto,
+    ifMatch?: string,
+  ): Promise<ReaderSettingsDto> {
+    const { userId } = await this.userContext.resolve(auth);
+
+    return this.database.withTransaction(async (client) => {
+      const current = await this.readReaderSettings(client, userId);
+      this.assertRevisionMatches(ifMatch, current.revision);
+
+      const merged = {
+        fontFamily:
+          patch.fontFamily !== undefined ? patch.fontFamily : current.fontFamily,
+        fontSize: patch.fontSize ?? current.fontSize,
+        lineHeight: patch.lineHeight ?? current.lineHeight,
+        marginHorizontal: patch.marginHorizontal ?? current.marginHorizontal,
+        marginVertical: patch.marginVertical ?? current.marginVertical,
+        theme: patch.theme ?? current.theme,
+        pagingMode: patch.pagingMode ?? current.pagingMode,
+      };
+
+      await client.query(
+        `
+          INSERT INTO app_database.user_reader_settings
+            (user_id, font_family, font_size, line_height,
+             margin_horizontal, margin_vertical, theme, paging_mode)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          ON CONFLICT (user_id) DO UPDATE SET
+            font_family = EXCLUDED.font_family,
+            font_size = EXCLUDED.font_size,
+            line_height = EXCLUDED.line_height,
+            margin_horizontal = EXCLUDED.margin_horizontal,
+            margin_vertical = EXCLUDED.margin_vertical,
+            theme = EXCLUDED.theme,
+            paging_mode = EXCLUDED.paging_mode,
+            revision = app_database.user_reader_settings.revision + 1,
+            updated_at = now()
+        `,
+        [
+          userId,
+          merged.fontFamily,
+          merged.fontSize,
+          merged.lineHeight,
+          merged.marginHorizontal,
+          merged.marginVertical,
+          merged.theme,
+          merged.pagingMode,
+        ],
+      );
+
+      return this.readReaderSettings(client, userId);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // /me/notification-preferences — per-category toggles (P1)
+  // ---------------------------------------------------------------------------
+
+  async getNotificationPreferences(
+    auth: AuthUser,
+  ): Promise<NotificationPreferencesDto> {
+    const { userId } = await this.userContext.resolve(auth);
+    return this.readNotificationPreferences(this.database, userId);
+  }
+
+  async updateNotificationPreferences(
+    auth: AuthUser,
+    dto: UpdateNotificationPreferencesDto,
+  ): Promise<NotificationPreferencesDto> {
+    const { userId } = await this.userContext.resolve(auth);
+
+    for (const pref of dto.preferences) {
+      if (!NOTIFICATION_CATEGORIES.includes(pref.categoryCode as never)) {
+        throw new ApiException(
+          ErrorCodes.ValidationFailed,
+          `Unknown notification category: ${pref.categoryCode}.`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+    }
+
+    return this.database.withTransaction(async (client) => {
+      for (const pref of dto.preferences) {
+        await client.query(
+          `
+            INSERT INTO app_database.notification_preferences
+              (user_id, category_code, enabled)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (user_id, category_code)
+            DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = now()
+          `,
+          [userId, pref.categoryCode, pref.enabled],
+        );
+      }
+      return this.readNotificationPreferences(client, userId);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Internals
+  // ---------------------------------------------------------------------------
 
   private async replaceTaxonomy(
     executor: Queryable,
@@ -127,13 +240,13 @@ export class PreferencesService {
 
     if (unique.length > 0) {
       const found = await executor.query<{ n: string }>(
-        `SELECT count(*)::text AS n FROM app_database.${table.source} WHERE id = ANY($1::uuid[])`,
+        `SELECT count(*)::text AS n FROM app_database.${table.source} WHERE id = ANY($1::uuid[]) AND archived_at IS NULL`,
         [unique],
       );
       if (Number(found.rows[0].n) !== unique.length) {
         throw new ApiException(
           ErrorCodes.ValidationFailed,
-          `One or more ${kind} ids do not exist.`,
+          `One or more ${kind} ids do not exist or are archived.`,
           HttpStatus.UNPROCESSABLE_ENTITY,
         );
       }
@@ -156,73 +269,25 @@ export class PreferencesService {
     }
   }
 
-  private async upsertReaderSettings(
+  private async readTaxonomyPreferences(
     executor: Queryable,
     userId: string,
-    patch: NonNullable<UpdatePreferencesDto['readerSettings']>,
-  ): Promise<void> {
-    const current = await this.readReaderSettings(executor, userId);
-    const merged = {
-      fontFamily:
-        patch.fontFamily !== undefined ? patch.fontFamily : current.fontFamily,
-      fontSize: patch.fontSize ?? current.fontSize,
-      lineHeight: patch.lineHeight ?? current.lineHeight,
-      marginHorizontal: patch.marginHorizontal ?? current.marginHorizontal,
-      marginVertical: patch.marginVertical ?? current.marginVertical,
-      theme: patch.theme ?? current.theme,
-      pagingMode: patch.pagingMode ?? current.pagingMode,
-    };
-
-    await executor.query(
-      `
-        INSERT INTO app_database.user_reader_settings
-          (user_id, font_family, font_size, line_height,
-           margin_horizontal, margin_vertical, theme, paging_mode)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        ON CONFLICT (user_id) DO UPDATE SET
-          font_family = EXCLUDED.font_family,
-          font_size = EXCLUDED.font_size,
-          line_height = EXCLUDED.line_height,
-          margin_horizontal = EXCLUDED.margin_horizontal,
-          margin_vertical = EXCLUDED.margin_vertical,
-          theme = EXCLUDED.theme,
-          paging_mode = EXCLUDED.paging_mode,
-          revision = app_database.user_reader_settings.revision + 1,
-          updated_at = now()
-      `,
-      [
-        userId,
-        merged.fontFamily,
-        merged.fontSize,
-        merged.lineHeight,
-        merged.marginHorizontal,
-        merged.marginVertical,
-        merged.theme,
-        merged.pagingMode,
-      ],
-    );
-  }
-
-  private async read(executor: Queryable, userId: string): Promise<PreferencesDto> {
-    const [genreIds, themeIds, moodIds, readerSettings, notifications, user] =
-      await Promise.all([
-        this.readTaxonomy(executor, userId, 'genre'),
-        this.readTaxonomy(executor, userId, 'theme'),
-        this.readTaxonomy(executor, userId, 'mood'),
-        this.readReaderSettings(executor, userId),
-        this.readNotifications(executor, userId),
-        executor.query<{ preferences_configured_at: Date | null }>(
-          `SELECT preferences_configured_at FROM app_database.users WHERE id = $1`,
-          [userId],
-        ),
-      ]);
+  ): Promise<PreferencesDto> {
+    const [genreIds, themeIds, moodIds, user] = await Promise.all([
+      this.readTaxonomy(executor, userId, 'genre'),
+      this.readTaxonomy(executor, userId, 'theme'),
+      this.readTaxonomy(executor, userId, 'mood'),
+      executor.query<{ preferences_configured_at: Date | null }>(
+        `SELECT preferences_configured_at FROM app_database.users WHERE id = $1`,
+        [userId],
+      ),
+    ]);
 
     const configuredAt = user.rows[0]?.preferences_configured_at ?? null;
-
     return {
-      taxonomy: { genreIds, themeIds, moodIds },
-      readerSettings,
-      notifications,
+      genreIds,
+      themeIds,
+      moodIds,
       configuredAt: configuredAt ? configuredAt.toISOString() : null,
     };
   }
@@ -274,10 +339,10 @@ export class PreferencesService {
     };
   }
 
-  private async readNotifications(
+  private async readNotificationPreferences(
     executor: Queryable,
     userId: string,
-  ): Promise<PreferencesDto['notifications']> {
+  ): Promise<NotificationPreferencesDto> {
     const result = await executor.query<{
       category_code: string;
       enabled: boolean;
@@ -290,9 +355,28 @@ export class PreferencesService {
       `,
       [userId],
     );
-    return result.rows.map((row) => ({
-      categoryCode: row.category_code,
-      enabled: row.enabled,
-    }));
+    return {
+      preferences: result.rows.map((row) => ({
+        categoryCode: row.category_code,
+        enabled: row.enabled,
+      })),
+    };
+  }
+
+  private assertRevisionMatches(
+    ifMatch: string | undefined,
+    currentRevision: number,
+  ): void {
+    if (ifMatch === undefined) {
+      return;
+    }
+    const expected = ifMatch.replace(/^(W\/)?"(.*)"$/, '$2').trim();
+    if (expected !== String(currentRevision)) {
+      throw new ApiException(
+        ErrorCodes.StaleResourceVersion,
+        'Reader settings have changed since the last read.',
+        HttpStatus.PRECONDITION_FAILED,
+      );
+    }
   }
 }

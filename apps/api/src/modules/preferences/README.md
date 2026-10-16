@@ -1,22 +1,16 @@
 # preferences
 
-Reader preferences: taxonomy affinity (genre/theme/mood), reader display
-settings and per-category notification opt-in.
+Reader preferences surface (API Specification v1.2 — "Preferences & Settings").
+Three distinct resources, each with its own endpoint per the spec:
 
-## Endpoints
-
-| Method | Path | Auth | Notes |
-|--------|------|------|-------|
-| `GET` | `/me/preferences` | User | Returns selected taxonomy ids, reader settings (defaults when unset), notification opt-ins and `configuredAt`. |
-| `PUT` | `/me/preferences` | User | Partial update — any of `genreIds` / `themeIds` / `moodIds` / `readerSettings` / `notifications`. Supplying any taxonomy section marks first-time preference selection complete (`users.preferences_configured_at`). |
-
-## Behavior
-
-- Taxonomy sections are **replace** semantics: the supplied id list (de-duplicated,
-  rank-ordered) overwrites the current set. Unknown ids are rejected with `422`.
-- `readerSettings` is a **merge**: only supplied fields change; the row is upserted
-  and its `revision` is bumped on each write.
-- `notifications` upsert per `categoryCode`.
+| Method | Path | Phase | Notes |
+|--------|------|-------|-------|
+| `GET` | `/me/preferences` | MVP | Taxonomy affinity: `genreIds`, `themeIds`, `moodIds`, `configuredAt`. |
+| `PUT` | `/me/preferences` | MVP | Replace taxonomy sets (dedup, rank-ordered). Unknown/archived ids → `422`. Supplying any section marks `users.preferences_configured_at`. |
+| `GET` | `/me/reader-settings` | P1 | Font/size/lineHeight/margins/theme/pagingMode. Returns `ETag` (revision). |
+| `PUT` | `/me/reader-settings` | P1 | Partial merge; clamps numeric ranges; bumps `revision`. `If-Match` → `412` on stale. |
+| `GET` | `/me/notification-preferences` | P1 | Per-category toggles. |
+| `PUT` | `/me/notification-preferences` | P1 | Upsert toggles; category codes are server-allowlisted (unknown → `422`). |
 
 Backed by `user_genre_preferences`, `user_theme_preferences`,
 `user_mood_preferences`, `user_reader_settings` and `notification_preferences`.

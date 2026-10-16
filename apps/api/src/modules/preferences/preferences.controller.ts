@@ -14,7 +14,7 @@ export class PreferencesController {
   constructor(private readonly service: PreferencesService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get the current user preferences' })
+  @ApiOperation({ summary: 'Get the current user taxonomy preferences' })
   @ApiOkResponse({ type: PreferencesDto })
   get(@CurrentUser() auth: AuthUser): Promise<PreferencesDto> {
     return this.service.getPreferences(auth);
@@ -22,7 +22,7 @@ export class PreferencesController {
 
   @Put()
   @ApiOperation({
-    summary: 'Update the current user preferences (partial sections allowed)',
+    summary: 'Replace the current user taxonomy preferences (genre/theme/mood)',
   })
   @ApiOkResponse({ type: PreferencesDto })
   put(

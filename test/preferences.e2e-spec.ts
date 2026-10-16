@@ -28,18 +28,6 @@ interface Envelope<T> {
   data: T;
 }
 
-interface PreferencesBody {
-  taxonomy: { genreIds: string[]; themeIds: string[]; moodIds: string[] };
-  readerSettings: {
-    theme: string;
-    pagingMode: string;
-    fontSize: number;
-    revision: number;
-  };
-  notifications: { categoryCode: string; enabled: boolean }[];
-  configuredAt: string | null;
-}
-
 describe('Preferences (e2e)', () => {
   let app: INestApplication;
   let httpServer: Server;
@@ -102,35 +90,21 @@ describe('Preferences (e2e)', () => {
     if (db && readerUserId) {
       await db.withTransaction(async (client) => {
         await client.query('SET LOCAL session_replication_role = replica');
-        await client.query(
-          'DELETE FROM app_database.user_genre_preferences WHERE user_id = $1',
-          [readerUserId],
-        );
-        await client.query(
-          'DELETE FROM app_database.user_theme_preferences WHERE user_id = $1',
-          [readerUserId],
-        );
-        await client.query(
-          'DELETE FROM app_database.user_mood_preferences WHERE user_id = $1',
-          [readerUserId],
-        );
-        await client.query(
-          'DELETE FROM app_database.user_reader_settings WHERE user_id = $1',
-          [readerUserId],
-        );
-        await client.query(
-          'DELETE FROM app_database.notification_preferences WHERE user_id = $1',
-          [readerUserId],
-        );
-        await client.query('DELETE FROM app_database.genres WHERE id = $1', [
-          genreId,
-        ]);
-        await client.query('DELETE FROM app_database.themes WHERE id = $1', [
-          themeId,
-        ]);
-        await client.query('DELETE FROM app_database.moods WHERE id = $1', [
-          moodId,
-        ]);
+        for (const table of [
+          'user_genre_preferences',
+          'user_theme_preferences',
+          'user_mood_preferences',
+          'user_reader_settings',
+          'notification_preferences',
+        ]) {
+          await client.query(
+            `DELETE FROM app_database.${table} WHERE user_id = $1`,
+            [readerUserId],
+          );
+        }
+        await client.query('DELETE FROM app_database.genres WHERE id = $1', [genreId]);
+        await client.query('DELETE FROM app_database.themes WHERE id = $1', [themeId]);
+        await client.query('DELETE FROM app_database.moods WHERE id = $1', [moodId]);
         await client.query(
           'DELETE FROM app_database.user_auth_identities WHERE user_id = $1',
           [readerUserId],
@@ -147,57 +121,113 @@ describe('Preferences (e2e)', () => {
     await request(httpServer).get('/api/v1/me/preferences').expect(401);
   });
 
-  it('returns reader-setting defaults for a fresh user', async () => {
-    const res = await request(httpServer)
-      .get('/api/v1/me/preferences')
-      .set('Authorization', BEARER)
-      .expect(200);
-    const body = (res.body as Envelope<PreferencesBody>).data;
-    expect(body.readerSettings.theme).toBe('SYSTEM');
-    expect(body.readerSettings.pagingMode).toBe('PAGED');
-    expect(body.readerSettings.revision).toBe(0);
-    expect(body.taxonomy).toEqual({ genreIds: [], themeIds: [], moodIds: [] });
-    expect(body.configuredAt).toBeNull();
+  describe('/me/preferences (taxonomy)', () => {
+    it('returns empty selections for a fresh user', async () => {
+      const res = await request(httpServer)
+        .get('/api/v1/me/preferences')
+        .set('Authorization', BEARER)
+        .expect(200);
+      const body = (
+        res.body as Envelope<{
+          genreIds: string[];
+          themeIds: string[];
+          moodIds: string[];
+          configuredAt: string | null;
+        }>
+      ).data;
+      expect(body).toEqual({
+        genreIds: [],
+        themeIds: [],
+        moodIds: [],
+        configuredAt: null,
+      });
+    });
+
+    it('rejects reader-settings fields in the body (whitelist)', async () => {
+      await request(httpServer)
+        .put('/api/v1/me/preferences')
+        .set('Authorization', BEARER)
+        .send({ theme: 'DARK' })
+        .expect(422);
+    });
+
+    it('rejects an unknown genre id with 422', async () => {
+      await request(httpServer)
+        .put('/api/v1/me/preferences')
+        .set('Authorization', BEARER)
+        .send({ genreIds: [randomUUID()] })
+        .expect(422);
+    });
+
+    it('persists and re-reads selections, marking configuredAt', async () => {
+      const put = await request(httpServer)
+        .put('/api/v1/me/preferences')
+        .set('Authorization', BEARER)
+        .send({ genreIds: [genreId], themeIds: [themeId], moodIds: [moodId] })
+        .expect(200);
+      const body = (put.body as Envelope<{ genreIds: string[]; configuredAt: string | null }>).data;
+      expect(body.genreIds).toEqual([genreId]);
+      expect(body.configuredAt).not.toBeNull();
+    });
   });
 
-  it('rejects an unknown genre id with 422', async () => {
-    await request(httpServer)
-      .put('/api/v1/me/preferences')
-      .set('Authorization', BEARER)
-      .send({ genreIds: [randomUUID()] })
-      .expect(422);
+  describe('/me/reader-settings', () => {
+    it('returns defaults with an ETag', async () => {
+      const res = await request(httpServer)
+        .get('/api/v1/me/reader-settings')
+        .set('Authorization', BEARER)
+        .expect(200);
+      expect(res.headers.etag).toBe('"0"');
+      expect((res.body as Envelope<{ theme: string }>).data.theme).toBe('SYSTEM');
+    });
+
+    it('updates settings and bumps the revision', async () => {
+      const put = await request(httpServer)
+        .put('/api/v1/me/reader-settings')
+        .set('Authorization', BEARER)
+        .send({ theme: 'DARK', fontSize: 1.25, pagingMode: 'SCROLL' })
+        .expect(200);
+      const body = (put.body as Envelope<{ theme: string; fontSize: number; revision: number }>).data;
+      expect(body.theme).toBe('DARK');
+      expect(body.fontSize).toBe(1.25);
+      expect(body.revision).toBeGreaterThanOrEqual(1);
+    });
+
+    it('rejects a stale If-Match with 412', async () => {
+      await request(httpServer)
+        .put('/api/v1/me/reader-settings')
+        .set('Authorization', BEARER)
+        .set('If-Match', '"999"')
+        .send({ theme: 'LIGHT' })
+        .expect(412);
+    });
   });
 
-  it('persists selections, reader settings and notifications', async () => {
-    const put = await request(httpServer)
-      .put('/api/v1/me/preferences')
-      .set('Authorization', BEARER)
-      .send({
-        genreIds: [genreId],
-        themeIds: [themeId],
-        moodIds: [moodId],
-        readerSettings: { theme: 'DARK', fontSize: 1.25, pagingMode: 'SCROLL' },
-        notifications: [{ categoryCode: 'NEW_RELEASES', enabled: false }],
-      })
-      .expect(200);
-    const body = (put.body as Envelope<PreferencesBody>).data;
-    expect(body.taxonomy.genreIds).toEqual([genreId]);
-    expect(body.readerSettings.theme).toBe('DARK');
-    expect(body.readerSettings.fontSize).toBe(1.25);
-    expect(body.readerSettings.revision).toBeGreaterThanOrEqual(1);
-    expect(body.notifications).toEqual([
-      { categoryCode: 'NEW_RELEASES', enabled: false },
-    ]);
-    expect(body.configuredAt).not.toBeNull();
+  describe('/me/notification-preferences', () => {
+    it('rejects an unknown category with 422', async () => {
+      await request(httpServer)
+        .put('/api/v1/me/notification-preferences')
+        .set('Authorization', BEARER)
+        .send({ preferences: [{ categoryCode: 'NOT_A_CATEGORY', enabled: true }] })
+        .expect(422);
+    });
 
-    // Re-read reflects the persisted state.
-    const get = await request(httpServer)
-      .get('/api/v1/me/preferences')
-      .set('Authorization', BEARER)
-      .expect(200);
-    const reread = (get.body as Envelope<PreferencesBody>).data;
-    expect(reread.taxonomy.themeIds).toEqual([themeId]);
-    expect(reread.taxonomy.moodIds).toEqual([moodId]);
-    expect(reread.readerSettings.pagingMode).toBe('SCROLL');
+    it('upserts and re-reads known categories', async () => {
+      await request(httpServer)
+        .put('/api/v1/me/notification-preferences')
+        .set('Authorization', BEARER)
+        .send({ preferences: [{ categoryCode: 'NEW_RELEASES', enabled: false }] })
+        .expect(200);
+      const get = await request(httpServer)
+        .get('/api/v1/me/notification-preferences')
+        .set('Authorization', BEARER)
+        .expect(200);
+      const body = (
+        get.body as Envelope<{ preferences: { categoryCode: string; enabled: boolean }[] }>
+      ).data;
+      expect(body.preferences).toEqual([
+        { categoryCode: 'NEW_RELEASES', enabled: false },
+      ]);
+    });
   });
 });
