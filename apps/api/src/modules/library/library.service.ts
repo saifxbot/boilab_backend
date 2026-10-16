@@ -142,9 +142,9 @@ export class LibraryService {
       `
         INSERT INTO app_database.user_library (user_id, book_id, status, started_at, finished_at)
         VALUES (
-          $1, $2, $3,
-          CASE WHEN $3 IN ('READING','FINISHED') THEN now() END,
-          CASE WHEN $3 = 'FINISHED' THEN now() END
+          $1, $2, $3::text,
+          CASE WHEN $3::text IN ('READING','FINISHED') THEN now() END,
+          CASE WHEN $3::text = 'FINISHED' THEN now() END
         )
         ON CONFLICT (user_id, book_id) DO UPDATE SET
           status = EXCLUDED.status,

@@ -78,11 +78,13 @@ export class SearchService {
     limit: number,
     offset: number,
   ): Promise<{ data: SearchBookDto[]; total: number }> {
+    // pg_trgm lives in the app_database schema and is not on the connection
+    // search_path, so its % operator / similarity() are schema-qualified.
     const where = `
       b.status = 'PUBLISHED'
       AND (
         b.search_vector @@ websearch_to_tsquery('simple', $1)
-        OR b.search_text_normalized % $2
+        OR b.search_text_normalized OPERATOR(app_database.%) $2::text
       )
     `;
 
@@ -108,7 +110,7 @@ export class SearchService {
         WHERE ${where}
         ORDER BY
           ts_rank(b.search_vector, websearch_to_tsquery('simple', $1))
-            + similarity(b.search_text_normalized, $2) DESC,
+            + app_database.similarity(b.search_text_normalized, $2::text) DESC,
           b.published_at DESC NULLS LAST
         LIMIT $3 OFFSET $4
       `,
@@ -141,7 +143,7 @@ export class SearchService {
       p.is_active = true AND p.archived_at IS NULL
       AND (
         p.search_vector @@ websearch_to_tsquery('simple', $1)
-        OR p.search_text_normalized % $2
+        OR p.search_text_normalized OPERATOR(app_database.%) $2::text
       )
     `;
 
@@ -161,7 +163,7 @@ export class SearchService {
         WHERE ${where}
         ORDER BY
           ts_rank(p.search_vector, websearch_to_tsquery('simple', $1))
-            + similarity(p.search_text_normalized, $2) DESC,
+            + app_database.similarity(p.search_text_normalized, $2::text) DESC,
           p.name ASC
         LIMIT $3 OFFSET $4
       `,

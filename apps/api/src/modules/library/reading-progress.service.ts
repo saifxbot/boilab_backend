@@ -142,8 +142,8 @@ export class ReadingProgressService {
             (user_id, book_id, book_version_id, locator, percentage,
              client_updated_at, locator_stale, last_read_at, completed_at)
           VALUES (
-            $1, $2, $3, $4::jsonb, $5, $6::timestamptz, false, now(),
-            CASE WHEN $5 >= 100 THEN now() END
+            $1, $2, $3, $4::jsonb, $5::numeric, $6::timestamptz, false, now(),
+            CASE WHEN $5::numeric >= 100 THEN now() END
           )
           ON CONFLICT (user_id, book_id) DO UPDATE SET
             book_version_id = EXCLUDED.book_version_id,

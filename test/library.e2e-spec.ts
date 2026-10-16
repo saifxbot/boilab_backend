@@ -116,7 +116,7 @@ describe('Library & Progress (e2e)', () => {
       `
         INSERT INTO app_database.book_versions
           (book_id, version_label, status, format, validation_state, activated_at, created_by_staff_id)
-        VALUES ($1, '1.0', 'ACTIVE', 'EPUB3', 'CLEAN', now(), $2)
+        VALUES ($1, '1.0', 'ACTIVE', 'EPUB3', 'PASS', now(), $2)
         RETURNING id
       `,
       [bookId, staffProfileId],
@@ -158,7 +158,7 @@ describe('Library & Progress (e2e)', () => {
       .get('/api/v1/me/library')
       .set('Authorization', BEARER)
       .expect(200);
-    expect((res.body as Envelope<{ data: unknown[]; page: { total: number } }>).data.page.total).toBe(0);
+    expect((res.body as { page: { total: number } }).page.total).toBe(0);
   });
 
   it('adds a book to the library (SAVED)', async () => {
@@ -206,7 +206,7 @@ describe('Library & Progress (e2e)', () => {
       .get('/api/v1/me/library?status=READING')
       .set('Authorization', BEARER)
       .expect(200);
-    const items = (lib.body as Envelope<{ data: { book: { id: string } }[] }>).data.data;
+    const items = (lib.body as { data: { book: { id: string } }[] }).data;
     expect(items.some((i) => i.book.id === bookId)).toBe(true);
   });
 

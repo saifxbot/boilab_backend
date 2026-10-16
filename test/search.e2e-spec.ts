@@ -90,11 +90,11 @@ describe('Search (e2e)', () => {
           (slug, title, title_normalized, description, source_language_id,
            reading_language_id, search_text_normalized, status, published_at,
            created_by_staff_id, updated_by_staff_id)
-        VALUES ($1, 'Zephyr Chronicles', $2, 'A book.', $3, $3, $2,
+        VALUES ($1, 'Zephyr Chronicles', $2, 'A book.', $3, $3, $5,
                 'PUBLISHED', now(), $4, $4)
         RETURNING id
       `,
-      [`search-book-${SHORT}`, `${TOKEN} chronicles`, languageId, staffProfileId],
+      [`search-book-${SHORT}`, `${TOKEN} chronicles`, languageId, staffProfileId, `${TOKEN} chronicles`],
     );
     bookId = book.rows[0].id;
     await db.query(

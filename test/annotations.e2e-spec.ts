@@ -110,7 +110,7 @@ describe('Annotations (e2e)', () => {
       `
         INSERT INTO app_database.book_versions
           (book_id, version_label, status, format, validation_state, activated_at, created_by_staff_id)
-        VALUES ($1, '1.0', 'ACTIVE', 'EPUB3', 'CLEAN', now(), $2)
+        VALUES ($1, '1.0', 'ACTIVE', 'EPUB3', 'PASS', now(), $2)
         RETURNING id
       `,
       [bookId, staffProfileId],
@@ -171,7 +171,7 @@ describe('Annotations (e2e)', () => {
       .get(bookmarkUrl())
       .set('Authorization', BEARER)
       .expect(200);
-    expect((list.body as Envelope<{ page: { total: number } }>).data.page.total).toBe(1);
+    expect((list.body as { page: { total: number } }).page.total).toBe(1);
 
     const patch = await request(httpServer)
       .patch(`/api/v1/me/bookmarks/${bm.id}`)
@@ -190,7 +190,7 @@ describe('Annotations (e2e)', () => {
       .get(bookmarkUrl())
       .set('Authorization', BEARER)
       .expect(200);
-    expect((afterDelete.body as Envelope<{ page: { total: number } }>).data.page.total).toBe(0);
+    expect((afterDelete.body as { page: { total: number } }).page.total).toBe(0);
   });
 
   it('rejects a stale If-Match on bookmark update (412)', async () => {

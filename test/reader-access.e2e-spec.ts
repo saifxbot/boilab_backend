@@ -128,7 +128,7 @@ describe('Reader Access (e2e)', () => {
         INSERT INTO app_database.book_versions
           (book_id, version_label, status, format, validation_state, activated_at,
            created_by_staff_id)
-        VALUES ($1, '1.0', 'ACTIVE', 'EPUB3', 'CLEAN', now(), $2)
+        VALUES ($1, '1.0', 'ACTIVE', 'EPUB3', 'PASS', now(), $2)
         RETURNING id
       `,
       [publishedBookId, staffProfileId],
