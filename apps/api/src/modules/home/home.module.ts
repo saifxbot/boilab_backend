@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class HomeModule {}
+import { HomeController } from './home.controller';
+import { HomeService } from './home.service';
 
 /**
- * Aggregated reader-facing Home endpoint.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Aggregated reader home feed: curated sections (active home_sections),
+ * new releases, popular, genres, and continue-reading for authenticated users.
  */
+@Module({
+  controllers: [HomeController],
+  providers: [HomeService],
+})
+export class HomeModule {}

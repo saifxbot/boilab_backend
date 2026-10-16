@@ -4,9 +4,9 @@ Production-oriented **modular monolith + isolated worker** bootstrap aligned wit
 
 ## Implementation status (updated 2026-10-16)
 
-API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** — every MVP-labeled admin endpoint is implemented and tested (unit + e2e), delivered across PRs #1–#21.
+API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** (PRs #1–#21), and the **reader-side MVP is in progress** (PRs #23+). Every endpoint ships with unit + e2e tests.
 
-**Test coverage:** 259 unit tests, 101 e2e tests (including a cross-module golden-path integration), lint + build green in CI. e2e runs against a real local PostgreSQL.
+**Test coverage:** 273 unit tests, 113 e2e tests (including a cross-module golden-path integration), lint + build green in CI. e2e runs against a real local PostgreSQL.
 
 ### ✅ Done — foundation
 
@@ -20,7 +20,9 @@ API-first build against spec v1.2 (269 operations; MVP scope first). **The admin
 
 | Area | Endpoints |
 |------|-----------|
-| Public / reader | `GET /app-config`, `GET /me`, `GET /languages` |
+| Public / bootstrap | `GET /app-config`, `GET /me`, `GET /languages` |
+| Reader · catalog | `GET /books` (filters + signed covers), `GET /books/:id` (guest/auth), `GET /books/:id/preview`, `POST /books/:id/preview-access` |
+| Reader · discovery | `GET /home` (sections + new/popular/genres + continue-reading), `GET /genres`, `GET /authors`, `GET /authors/:id`, `GET /translators`, `GET /translators/:id` |
 | Admin · books pipeline | uploads (create/get/complete/abort), books CRUD, versions, validation-runs, assets, preview, publish/unpublish/archive, **preview-settings** |
 | Admin · taxonomy | genres / themes / moods — CRUD + archive/restore |
 | Admin · people | authors / translators — CRUD + archive/restore |
@@ -33,7 +35,7 @@ API-first build against spec v1.2 (269 operations; MVP scope first). **The admin
 
 ### 🔜 Not yet built (next phases)
 
-- **Reader-side MVP** (~40 endpoints): catalog (`/books`, `/books/:id`, preview, preview-access), home, public genres/authors/translators, search, `books/:id/access` (signed EPUB), `/me/preferences`, library, reading-progress, bookmarks, highlights, feedback submit + `/me/feedback`, `auth/logout`, account-deletion, `PATCH /me`.
+- **Reader-side MVP — remaining** (~30 endpoints): search, `books/:id/access` (signed EPUB), `/me/preferences`, library, reading-progress, bookmarks, highlights, feedback submit + `/me/feedback`, `auth/logout`, account-deletion, `PATCH /me`. (Catalog, home and public taxonomy/people are done above.)
 - **Admin P1 / Later** (modules stubbed, deferred): staff, collections, series, publishers, jobs, config, legal, notifications, analytics.
 - **Frontends**: admin PWA (installable Next.js, cross-platform) and the Android reader — both build against this platform-independent API.
 
