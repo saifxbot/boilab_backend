@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class TaxonomyModule {}
+import { TaxonomyController } from './taxonomy.controller';
+import { TaxonomyService } from './taxonomy.service';
 
 /**
- * Genres, themes and moods.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Public taxonomy reads. MVP exposes GET /genres; theme/mood reads are P1.
  */
+@Module({
+  controllers: [TaxonomyController],
+  providers: [TaxonomyService],
+})
+export class TaxonomyModule {}

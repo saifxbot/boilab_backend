@@ -24,3 +24,4 @@ secret.json
 # Local ECS task-definition files (managed in a dedicated infra/deploy flow)
 taskdef.json
 migrate-taskdef.json
+.spec-cache/
