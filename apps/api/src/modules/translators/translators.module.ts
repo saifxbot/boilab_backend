@@ -1,9 +1,13 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class TranslatorsModule {}
+import { TranslatorsController } from '../reader-people/public-people.controller';
+import { PublicPeopleService } from '../reader-people/public-people.service';
 
 /**
- * Public translator reads.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Public translator directory. Shares the generic public-person reads in
+ * reader-people; this module binds the /translators route surface.
  */
+@Module({
+  controllers: [TranslatorsController],
+  providers: [PublicPeopleService],
+})
+export class TranslatorsModule {}
