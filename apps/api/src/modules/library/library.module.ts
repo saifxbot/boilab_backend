@@ -1,9 +1,21 @@
 import { Module } from '@nestjs/common';
-@Module({})
-export class LibraryModule {}
+import { BookCardService } from './book-card.service';
+import { LibraryController } from './library.controller';
+import { LibraryService } from './library.service';
+import { ReadingProgressController } from './reading-progress.controller';
+import { ReadingProgressService } from './reading-progress.service';
 
 /**
- * Library, progress and reading history.
- * Controllers/services/DTOs are implemented endpoint-by-endpoint from API Spec v1.2.
- * Database assumptions are intentionally deferred.
+ * Reader library and cross-device reading progress (API spec v1.2
+ * "Library & Progress"):
+ *   - /me/library (list/summary/PUT/DELETE)
+ *   - /me/reading-progress (list/get/PUT)
  */
+@Module({
+  controllers: [
+    LibraryController,
+    ReadingProgressController,
+  ],
+  providers: [LibraryService, ReadingProgressService, BookCardService],
+})
+export class LibraryModule {}
