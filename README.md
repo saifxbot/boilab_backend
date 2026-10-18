@@ -2,9 +2,11 @@
 
 Production-oriented **modular monolith + isolated worker** bootstrap aligned with **API Specification v1.2**.
 
-## Implementation status (updated 2026-10-16)
+## Implementation status (updated 2026-10-18)
 
-API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** (PRs #1–#21), and the **reader-side MVP backend is now complete** (PRs #23+). Every endpoint ships with unit + e2e tests.
+API-first build against spec v1.2 (269 operations; MVP scope first). **The admin MVP backend is complete** (PRs #1–#21), and the **reader-side MVP backend is now complete** (PRs #23+). The full MVP surface (99/99 MVP operations) is verified against the spec. Every endpoint ships with unit + e2e tests.
+
+**Frontend:** the **admin PWA** (separate repo, `boilab-admin-pwa`) is now in active development against this API — auth shell + dashboard (M1) and catalog management for languages, books, taxonomy and people (M2.1–M2.3) are complete. The Android reader is still to come.
 
 **Test coverage:** 271 unit tests + a per-module e2e suite (including a cross-module golden-path integration), lint + build green in CI. e2e runs against a real local PostgreSQL.
 
@@ -43,7 +45,7 @@ API-first build against spec v1.2 (269 operations; MVP scope first). **The admin
 
 - **Reader-side P1 / Later**: `/search/suggestions` + search-history, collections reads, `books/:id/related` + `/toc`, notes, reading-history, device registration + push inbox, legal consents, data-export, `/me/sessions` + `logout-all`.
 - **Admin P1 / Later** (modules stubbed, deferred): staff, collections, series, publishers, jobs, config, legal, notifications, analytics.
-- **Frontends**: admin PWA (installable Next.js, cross-platform) and the Android reader — both build against this platform-independent API.
+- **Frontends**: admin PWA (installable Next.js, cross-platform) — **in progress** (`boilab-admin-pwa`); Android reader — not yet started. Both build against this platform-independent API.
 
 ## What this revision fixes
 
