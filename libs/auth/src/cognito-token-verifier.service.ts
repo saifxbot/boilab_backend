@@ -13,9 +13,15 @@ export class CognitoTokenVerifierService {
 
   constructor(config: ConfigService) {
     const userPoolId = config.get<string>('COGNITO_USER_POOL_ID')?.trim();
-    const clientId = config.get<string>('COGNITO_CLIENT_ID')?.trim();
+    // Accept one or more app client ids (comma-separated), so distinct public
+    // clients — the admin PWA SPA, the Android app, API testing — can all
+    // authenticate against the same pool.
+    const clientIds = (config.get<string>('COGNITO_CLIENT_ID') ?? '')
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
 
-    if (!userPoolId || !clientId) {
+    if (!userPoolId || clientIds.length === 0) {
       this.verifier = undefined;
       return;
     }
@@ -23,7 +29,7 @@ export class CognitoTokenVerifierService {
     this.verifier = CognitoJwtVerifier.create({
       userPoolId,
       tokenUse: 'access',
-      clientId,
+      clientId: clientIds.length === 1 ? clientIds[0] : clientIds,
     });
   }
 
