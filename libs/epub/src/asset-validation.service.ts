@@ -77,10 +77,11 @@ export class AssetValidationService {
 
   async validateUpload(
     uploadId: string,
+    options?: { jobId?: string },
   ): Promise<AssetValidationOutcome> {
     const upload = await this.loadUpload(uploadId);
     const bookVersionId = await this.findBookVersionId(uploadId);
-    const jobId = await this.startJob(uploadId);
+    const jobId = await this.startJob(uploadId, options?.jobId);
 
     const tempPath = join(
       tmpdir(),
@@ -203,7 +204,30 @@ export class AssetValidationService {
     return result.rows[0]?.id ?? null;
   }
 
-  private async startJob(uploadId: string): Promise<string> {
+  private async startJob(
+    uploadId: string,
+    existingJobId?: string,
+  ): Promise<string> {
+    // When a queued job already exists (e.g. created by the admin "Validate"
+    // action and drained by the worker), transition it to RUNNING and reuse it
+    // so the results and terminal status land on the job the UI is polling.
+    if (existingJobId) {
+      const updated = await this.database.query<InsertedRow>(
+        `
+          UPDATE app_database.processing_jobs
+          SET status = 'RUNNING',
+              attempt_count = attempt_count + 1,
+              started_at = now()
+          WHERE id = $1
+          RETURNING id
+        `,
+        [existingJobId],
+      );
+      if (updated.rows[0]) {
+        return updated.rows[0].id;
+      }
+    }
+
     const result = await this.database.query<InsertedRow>(
       `
         INSERT INTO app_database.processing_jobs (
