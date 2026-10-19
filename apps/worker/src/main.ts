@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { AssetValidationService } from '@app/epub/asset-validation.service';
 import { PartitionMaintenanceService } from './maintenance/partition-maintenance.service';
 import { SuperAdminBootstrapService } from './maintenance/super-admin-bootstrap.service';
+import { JobProcessorService } from './jobs/job-processor.service';
 import { WorkerModule } from './worker.module';
 
 const bootstrapLogger = new Logger('WorkerBootstrap');
@@ -12,6 +13,22 @@ const bootstrapLogger = new Logger('WorkerBootstrap');
 const PARTITION_MAINTENANCE_COMMAND = 'partition-maintenance';
 const VALIDATE_ASSET_COMMAND = 'validate-asset';
 const BOOTSTRAP_SUPER_ADMIN_COMMAND = 'bootstrap-super-admin';
+const PROCESS_JOBS_COMMAND = 'process-jobs';
+
+async function runProcessJobs(app: INestApplicationContext): Promise<void> {
+  const service = app.get(JobProcessorService);
+  // `process-jobs --once` drains the queue a single time (useful in CI/cron);
+  // without it, poll continuously until the process is stopped.
+  if (process.argv.includes('--once')) {
+    const count = await service.drainOnce();
+    bootstrapLogger.log(`Drained ${count} queued validation job(s).`);
+    return;
+  }
+  const rawInterval = Number(process.argv[3]);
+  const intervalMs =
+    Number.isFinite(rawInterval) && rawInterval > 0 ? rawInterval : 3000;
+  await service.run(intervalMs);
+}
 
 async function runSuperAdminBootstrap(
   app: INestApplicationContext,
@@ -82,12 +99,13 @@ async function bootstrap(): Promise<void> {
   if (
     command !== PARTITION_MAINTENANCE_COMMAND &&
     command !== VALIDATE_ASSET_COMMAND &&
-    command !== BOOTSTRAP_SUPER_ADMIN_COMMAND
+    command !== BOOTSTRAP_SUPER_ADMIN_COMMAND &&
+    command !== PROCESS_JOBS_COMMAND
   ) {
     throw new Error(
       `Unsupported worker command "${command ?? '<none>'}". ` +
-        `Long-running queue consumption is not implemented. ` +
-        `Supported commands: "${PARTITION_MAINTENANCE_COMMAND}", ` +
+        `Supported commands: "${PROCESS_JOBS_COMMAND} [intervalMs|--once]", ` +
+        `"${PARTITION_MAINTENANCE_COMMAND}", ` +
         `"${VALIDATE_ASSET_COMMAND} <uploadId>", ` +
         `"${BOOTSTRAP_SUPER_ADMIN_COMMAND} <subject> [email] [issuer]".`,
     );
@@ -103,6 +121,8 @@ async function bootstrap(): Promise<void> {
       await runPartitionMaintenance(app);
     } else if (command === VALIDATE_ASSET_COMMAND) {
       await runAssetValidation(app);
+    } else if (command === PROCESS_JOBS_COMMAND) {
+      await runProcessJobs(app);
     } else {
       await runSuperAdminBootstrap(app);
     }

@@ -11,6 +11,7 @@ import { DomainEventsModule } from '@app/domain-events/domain-events.module';
 import { AuditModule } from '@app/audit/audit.module';
 import { PartitionMaintenanceService } from './maintenance/partition-maintenance.service';
 import { SuperAdminBootstrapService } from './maintenance/super-admin-bootstrap.service';
+import { JobProcessorService } from './jobs/job-processor.service';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { SuperAdminBootstrapService } from './maintenance/super-admin-bootstrap.
   providers: [
     PartitionMaintenanceService,
     SuperAdminBootstrapService,
+    JobProcessorService,
   ],
 })
 export class WorkerModule {}
